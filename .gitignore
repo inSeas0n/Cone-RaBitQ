@@ -19,7 +19,6 @@ __pycache__/
 # External benchmark datasets & third-party clones
 data/
 third_party/
-blind_dist/
 
 # Editor / OS
 .vscode/
@@ -27,7 +26,7 @@ blind_dist/
 .DS_Store
 Thumbs.db
 
-# LaTeX build intermediates & local non-blind author overrides
+# LaTeX build intermediates
 paper/*.aux
 paper/*.bbl
 paper/*.blg
@@ -37,11 +36,3 @@ paper/*.log
 paper/*.out
 paper/*.synctex.gz
 paper/*.toc
-paper/*.local.tex
-paper/pvldb/*.aux
-paper/pvldb/*.bbl
-paper/pvldb/*.blg
-paper/pvldb/*.log
-paper/pvldb/*.out
-paper/pvldb/*.toc
-paper/pvldb/*.local.tex

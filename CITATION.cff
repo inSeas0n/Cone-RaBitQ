@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use Cone-RaBitQ in your research or software, please cite it as below."
+title: "Cone-RaBitQ: Cone-Axis alpha* Projection and Exact Spherical-Wilson Error Bounds for Anisotropic and Multi-Cone Vector Search"
+type: software
+authors:
+  - family-names: "Endres"
+    given-names: "Jordan D."
+    email: "jdendres93@gmail.com"
+version: "1.0.0"
+date-released: "2026-12-20"
+license: MIT
+repository-code: "https://github.com/inSeas0n/Cone-RaBitQ"
+url: "https://github.com/inSeas0n/Cone-RaBitQ"
+keywords:
+  - vector-search
+  - quantization
+  - rabitq
+  - approximate-nearest-neighbors
+  - simd
+  - avx512
+  - faiss
+  - lean4

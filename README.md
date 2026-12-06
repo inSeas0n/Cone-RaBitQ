@@ -22,9 +22,8 @@
 - `proofs/` — Machine-checked **Lean 4.36.0** (`Init`/`Std`-only positive + failing negative soundness pair), factored **Z3 `QF_NRA`**, and **SymPy/SciPy** formal certificates.
 - `adapters/` — Drop-in host integrations for upstream `VectorDB-NTU/RaBitQ-Library` (native C++20 AVX-512), Meta `Faiss` (`IndexIVFRaBitQ` / `IndexIVFRaBitQFastScan`), and read-only multi-cone `embeddinggemma-2` RAG.
 - `bench/` — Reproducible 4-regime dataset fetcher (`Text2Image`, `OpenAI-1536d`, `GIST-1M`), Haar-vs-structured transform calibration, and unified ablation matrix runner.
-- `paper/` — Official PVLDB Vol. 20 (`paper/pvldb/main_pvldb.tex`) and standalone double-blind (`paper/main.tex`, `references.bib`) LaTeX manuscripts plus the JSON-driven vector figure/table generator (`generate_artifacts.py`).
+- `paper/` — Standalone Technical Report LaTeX source (`paper/main.tex`, `references.bib`) and deterministic JSON-driven vector figure/table generator (`generate_artifacts.py`).
 - `tests/` — C++20 unit tests, 3-way C++20 $\leftrightarrow$ Python $\leftrightarrow$ JS/WASM parity CI, and offline synthetic smoke benchmarks.
-- `scripts/export_blind_artifact.py` — Double-blind submission sanitizer verifying zero personal paths or identifiers.
 
 ## Quick Verification
 
@@ -40,10 +39,19 @@ uv run pytest proofs/ tests/ -q
 
 # 3. JS / WASM SIMD128 tests
 node --test js/test.mjs
-
-# 4. Double-blind hygiene check
-uv run python scripts/export_blind_artifact.py --check
 ```
+
+## Technical Report & Citation
+
+The standalone Technical Report (`paper/main.tex`, compiling to `Cone-RaBitQ-Technical-Report.pdf` attached to the `v1.0.0` GitHub Release) documents Theorems 1–3, Corollary 1, the zero-LUT-rebuild shared-query factored $\alpha^*$ algorithm, Lean 4.36.0 + Z3 formal certificates, and full 4-regime empirical benchmarks.
+
+See [CITATION.cff](CITATION.cff) for citation metadata.
+
+## Author & Acknowledgments
+
+**Jordan D. Endres** (Independent Researcher — [jdendres93@gmail.com](mailto:jdendres93@gmail.com)).
+
+This work made use of **Gemini 4 Neon xHigh** AI assistance for C++20/Python/WASM implementation drafting, Lean 4 and Z3 formal proof scripting, benchmark harness automation, and technical report editing. All mathematical statements, formal kernel checks, experimental protocols, and reported empirical results were independently verified by the author.
 
 ## License
 

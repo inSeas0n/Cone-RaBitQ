@@ -1,4 +1,3 @@
-\ifdefined\crAnonymousMode\else\def\crAnonymousMode{1}\fi
 \documentclass[10pt,twocolumn]{article}
 
 \usepackage[T1]{fontenc}
@@ -47,27 +46,14 @@
 % Load machine-generated tables from Phase 2 benchmark JSONs
 \input{tables/results_tables.tex}
 
-% Double-blind vs. named arXiv/camera-ready metadata switch
-\ifnum\crAnonymousMode=1
-  \newcommand{\crAuthorBlock}{%
-    Anonymous Author(s)\\
-    \textit{Double-Blind Submission}%
-  }
-  \newcommand{\crAcknowledgments}{}
-\else
-  \InputIfFileExists{author_info.local.tex}{}{%
-    \newcommand{\crAuthorBlock}{%
-      Author Name\\
-      \textit{Affiliation}%
-    }
-    \newcommand{\crAcknowledgments}{}
-  }
-\fi
-
 \title{\vspace{-0.55cm}\LARGE\bfseries Cone-RaBitQ: Cone-Axis $\alpha^*$ Projection and Exact Spherical--Wilson Error Bounds for Anisotropic and Multi-Cone Vector Search}
 
-\author{\crAuthorBlock}
-\date{}
+\author{%
+  \textbf{Jordan D. Endres}\\
+  Independent Researcher\\
+  \texttt{\href{mailto:jdendres93@gmail.com}{jdendres93@gmail.com}} \quad|\quad \texttt{\href{https://github.com/inSeas0n/Cone-RaBitQ}{github.com/inSeas0n/Cone-RaBitQ}}%
+}
+\date{Technical Report --- December 2026}
 
 \begin{document}
 \maketitle
@@ -448,9 +434,10 @@ Machine-checked proofs in Lean~4~\cite{moura2021lean4} and SMT verification in Z
 \section{Conclusion}
 \label{sec:conclusion}
 
-We introduced \crname{}, unifying exact-tail Spherical--Wilson error bounds (\texttt{spherical\_wilson}) with query-adaptive orthogonal cone-axis projection (\texttt{cone\_axis}) for 1-bit, progressive \texttt{1+1}, and $B$-bit Extended RaBitQ search across \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$. Paired with zero-LUT-rebuild factored $\astar$ scoring and our Theorem-1-certified Lazy Linear$\to$Wilson pre-filter, \crname{} simultaneously cuts exact reranks and accelerates AVX-512 QPS on upstream \texttt{RaBitQ-Library}, reduces reranks by up to $5.43\times$ at higher recall over Meta \texttt{Faiss~1.16.1} on full \texttt{GIST-1M}, and provides machine-checked Lean~4 + Z3 soundness with 3-way bit-exact SIMD parity. \ifnum\crAnonymousMode=1 An anonymized MIT-licensed artifact reproducing every theorem, figure, and table accompanies this submission.\else An MIT-licensed open-source artifact reproducing every theorem, figure, and table accompanies this paper.\fi
+We introduced \crname{}, unifying exact-tail Spherical--Wilson error bounds (\texttt{spherical\_wilson}) with query-adaptive orthogonal cone-axis projection (\texttt{cone\_axis}) for 1-bit, progressive \texttt{1+1}, and $B$-bit Extended RaBitQ search across \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$. Paired with zero-LUT-rebuild factored $\astar$ scoring and our Theorem-1-certified Lazy Linear$\to$Wilson pre-filter, \crname{} simultaneously cuts exact reranks and accelerates AVX-512 QPS on upstream \texttt{RaBitQ-Library}, reduces reranks by up to $5.43\times$ at higher recall over Meta \texttt{Faiss~1.16.1} on full \texttt{GIST-1M}, and provides machine-checked Lean~4 + Z3 soundness with 3-way bit-exact SIMD parity. An MIT-licensed open-source implementation reproducing every theorem, figure, and table is available at \url{https://github.com/inSeas0n/Cone-RaBitQ}.
 
-\crAcknowledgments
+\paragraph{Acknowledgments.}
+This work made use of \textbf{Gemini 4 Neon xHigh} AI assistance for C++20/Python/WASM implementation drafting, Lean~4 and Z3 formal proof scripting, benchmark harness automation, and manuscript editing. All mathematical statements, formal kernel checks, experimental protocols, and reported empirical results were independently verified and remain the sole responsibility of the human author.
 
 \appendix
 \section{Proof Sketches}
