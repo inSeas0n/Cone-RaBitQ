@@ -111,6 +111,49 @@ struct AlphaStarProjection {
     return d2 > 0.0 ? d2 : 0.0;
 }
 
+/// Zero-LUT-rebuild shared-query factored beta_i for multi-cluster IVF search:
+///   beta_i = <x_i, c_k> - s_i * <o_bar_i, c_k>
+/// Allows a SINGLE query LUT on rotated q (shared across all nprobe clusters) to realize
+/// the exact alpha* orthogonal-projection estimator:
+///   est_ip(alpha*) = (s_i * <o_bar_i, q>) + alpha* * beta_i + query_bias
+/// with 0 per-cluster LUT rebuilds and 0 extra bytes on Cosine/IP (replaces f_add).
+[[nodiscard]] inline double factored_alpha_star_beta(
+    double bias_x_mu,
+    double quantized_res_dot_mu) noexcept {
+    return bias_x_mu - quantized_res_dot_mu;
+}
+
+/// Recover the exact alpha*-projected residual inner-product estimate <r_i, q - alpha* * c_k>
+/// from a shared-query FastScan score s_i * <o_bar_i, q> and precomputed s_i * <o_bar_i, c_k>.
+[[nodiscard]] inline double factored_residual_dot_q_perp(
+    double quantized_res_dot_q,
+    double alpha_star,
+    double quantized_res_dot_mu) noexcept {
+    return quantized_res_dot_q - alpha_star * quantized_res_dot_mu;
+}
+
+/// Reconstruct inner product <x, q> using a shared-query LUT score + precomputed beta_i.
+[[nodiscard]] inline double reconstruct_factored_ip(
+    double quantized_res_dot_q,
+    double alpha_star,
+    double beta_i,
+    double query_bias = 0.0) noexcept {
+    return quantized_res_dot_q + alpha_star * beta_i + query_bias;
+}
+
+/// Reconstruct squared L2 distance ||x - q||^2 using a shared-query LUT score + precomputed beta_i.
+[[nodiscard]] inline double reconstruct_factored_l2_sq(
+    double x_norm_sq,
+    double q_norm_sq,
+    double quantized_res_dot_q,
+    double alpha_star,
+    double beta_i,
+    double query_bias = 0.0) noexcept {
+    const double ip = reconstruct_factored_ip(quantized_res_dot_q, alpha_star, beta_i, query_bias);
+    const double d2 = x_norm_sq + q_norm_sq - 2.0 * ip;
+    return d2 > 0.0 ? d2 : 0.0;
+}
+
 /// Theorem 2 phase transition predicate: returns true iff standard IVF double-sided
 /// centering (alpha = 1) strictly degrades residual variance relative to single-sided (alpha = 0),
 /// i.e. ||q - mu||^2 > ||q||^2  <=>  2 * <q, mu> < ||mu||^2.

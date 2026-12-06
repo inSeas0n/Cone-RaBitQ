@@ -53,6 +53,8 @@ ignore = ["E501"]
 "tests/*.py" = ["S101", "S603", "S607"]
 "proofs/*.py" = ["S101", "S603", "S607"]
 "scripts/*.py" = ["S603", "S607"]
+"bench/*.py" = ["S603", "S607"]
+"adapters/**/*.py" = ["S603", "S607"]
 
 [tool.ty.environment]
 python = ".venv"

@@ -10,9 +10,13 @@ import {
   computeAlphaStarProjection,
   computeRabitq1BitTan,
   computeSphericalQuantileU,
+  factoredAlphaStarBeta,
+  factoredResidualDotQPerp,
   isWht3Mix3Dim,
   ivfDoubleSidedDegrades,
   pythagoreanSplitGain,
+  reconstructFactoredIp,
+  reconstructFactoredL2Sq,
   reconstructInnerProduct,
   reconstructL2Sq,
   recoverUnitResidualNorm,
@@ -90,6 +94,19 @@ test("Cone-axis alpha* projection across unnormalized IP & L2 and Pythagorean sp
   );
   assert.ok(
     Math.abs(reconstructL2Sq(xSq, qSq, resDotProj, proj.alphaStar, bias, proj.queryBias) - exactL2) <
+      1e-2,
+  );
+  let resDotQ = 0;
+  let resDotMu = 0;
+  for (let i = 0; i < 768; i++) {
+    resDotQ += (x[i] - mu[i]) * q[i];
+    resDotMu += (x[i] - mu[i]) * mu[i];
+  }
+  const fBeta = factoredAlphaStarBeta(bias, resDotMu);
+  assert.ok(Math.abs(factoredResidualDotQPerp(resDotQ, proj.alphaStar, resDotMu) - resDotProj) < 1e-3);
+  assert.ok(Math.abs(reconstructFactoredIp(resDotQ, proj.alphaStar, fBeta, proj.queryBias) - exactIp) < 1e-3);
+  assert.ok(
+    Math.abs(reconstructFactoredL2Sq(xSq, qSq, resDotQ, proj.alphaStar, fBeta, proj.queryBias) - exactL2) <
       1e-2,
   );
   assert.equal(ivfDoubleSidedDegrades(0.16, 0.64), true);

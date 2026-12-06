@@ -111,6 +111,12 @@ const pyth = mod.pythagoreanSplitGain(
   inp.subMeans.map((row) => Float32Array.from(row)),
   Float32Array.from(inp.parentMean),
 );
+const fBeta = mod.factoredAlphaStarBeta(inp.factoredArgs.bias, inp.factoredArgs.qResMu);
+const fPerp = mod.factoredResidualDotQPerp(inp.factoredArgs.qResQ, proj.alphaStar, inp.factoredArgs.qResMu);
+const fIp = mod.reconstructFactoredIp(inp.factoredArgs.qResQ, proj.alphaStar, fBeta, proj.queryBias);
+const fL2 = mod.reconstructFactoredL2Sq(
+  inp.factoredArgs.xSq, inp.factoredArgs.qSq, inp.factoredArgs.qResQ, proj.alphaStar, fBeta, proj.queryBias,
+);
 
 process.stdout.write(JSON.stringify({
   wilson,
@@ -123,6 +129,10 @@ process.stdout.write(JSON.stringify({
   qPerpNorm: proj.qPerpNorm,
   qProj: Array.from(proj.qProj),
   pyth,
+  fBeta,
+  fPerp,
+  fIp,
+  fL2,
 }));
 """
     js_out = _run_node_json(
@@ -136,6 +146,13 @@ process.stdout.write(JSON.stringify({
             "weights": weights.tolist(),
             "subMeans": sub_means.tolist(),
             "parentMean": parent_mean.tolist(),
+            "factoredArgs": {
+                "bias": float(np.dot(x_unnorm.astype(np.float64), mu.astype(np.float64))),
+                "qResQ": float(np.dot((x_unnorm - mu).astype(np.float64), q_unnorm.astype(np.float64))),
+                "qResMu": float(np.dot((x_unnorm - mu).astype(np.float64), mu.astype(np.float64))),
+                "xSq": float(np.dot(x_unnorm.astype(np.float64), x_unnorm.astype(np.float64))),
+                "qSq": float(np.dot(q_unnorm.astype(np.float64), q_unnorm.astype(np.float64))),
+            },
         },
     )
 
@@ -189,6 +206,26 @@ process.stdout.write(JSON.stringify({
 
     py_pyth = cone_axis.pythagorean_split_gain(weights, sub_means, parent_mean)
     assert abs(py_pyth - js_out["pyth"]) < 1e-6
+
+    # 4. Shared-query factored alpha* 3-way parity (C++ <-> Python <-> JS).
+    bias_val = float(np.dot(x_unnorm.astype(np.float64), mu.astype(np.float64)))
+    q_res_q = float(np.dot((x_unnorm - mu).astype(np.float64), q_unnorm.astype(np.float64)))
+    q_res_mu = float(np.dot((x_unnorm - mu).astype(np.float64), mu.astype(np.float64)))
+    x_sq = float(np.dot(x_unnorm.astype(np.float64), x_unnorm.astype(np.float64)))
+    q_sq = float(np.dot(q_unnorm.astype(np.float64), q_unnorm.astype(np.float64)))
+    py_fbeta = cone_axis.factored_alpha_star_beta(bias_val, q_res_mu)
+    py_fperp = cone_axis.factored_residual_dot_q_perp(q_res_q, py_proj["alpha_star"], q_res_mu)
+    py_fip = cone_axis.reconstruct_factored_ip(q_res_q, py_proj["alpha_star"], py_fbeta, py_proj["query_bias"])
+    py_fl2 = cone_axis.reconstruct_factored_l2_sq(
+        x_sq, q_sq, q_res_q, py_proj["alpha_star"], py_fbeta, py_proj["query_bias"]
+    )
+    assert abs(py_fbeta - js_out["fBeta"]) < 1e-12
+    assert abs(py_fperp - js_out["fPerp"]) < 1e-12
+    assert abs(py_fip - js_out["fIp"]) < 1e-12
+    assert abs(py_fl2 - js_out["fL2"]) < 1e-12
+    assert abs(py_fip - exact_ip) < 1e-3
+    exact_l2 = float(np.sum((x_unnorm.astype(np.float64) - q_unnorm.astype(np.float64)) ** 2))
+    assert abs(py_fl2 - exact_l2) < 1e-2
 
 
 @pytest.mark.parametrize(

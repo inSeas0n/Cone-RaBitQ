@@ -11,7 +11,11 @@ from cone_rabitq._cone_rabitq_ext import (
     compute_alpha_star_projection as _compute_alpha_star_projection,
 )
 from cone_rabitq._cone_rabitq_ext import (
+    factored_alpha_star_beta,
+    factored_residual_dot_q_perp,
     ivf_double_sided_degrades,
+    reconstruct_factored_ip,
+    reconstruct_factored_l2_sq,
     reconstruct_inner_product,
     reconstruct_l2_sq,
 )
@@ -44,8 +48,12 @@ def pythagorean_split_gain(
 
 __all__ = [
     "compute_alpha_star_projection",
+    "factored_alpha_star_beta",
+    "factored_residual_dot_q_perp",
     "ivf_double_sided_degrades",
     "pythagorean_split_gain",
+    "reconstruct_factored_ip",
+    "reconstruct_factored_l2_sq",
     "reconstruct_inner_product",
     "reconstruct_l2_sq",
 ]

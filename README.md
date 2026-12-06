@@ -20,6 +20,8 @@
 - `python/` — `nanobind` C++20 $\leftrightarrow$ NumPy bindings and typed Python API (`cone_rabitq`).
 - `js/` — Standalone ESM + inline WASM SIMD128 reference (`cone-rabitq-wasm.mjs`).
 - `proofs/` — Machine-checked **Lean 4.36.0** (`Init`/`Std`-only positive + failing negative soundness pair), factored **Z3 `QF_NRA`**, and **SymPy/SciPy** formal certificates.
+- `adapters/` — Drop-in host integrations for upstream `VectorDB-NTU/RaBitQ-Library` (native C++20 AVX-512), Meta `Faiss` (`IndexIVFRaBitQ` / `IndexIVFRaBitQFastScan`), and read-only multi-cone `embeddinggemma-2` RAG.
+- `bench/` — Reproducible 4-regime dataset fetcher (`Text2Image`, `OpenAI-1536d`, `GIST-1M`), Haar-vs-structured transform calibration, and unified ablation matrix runner.
 - `tests/` — C++20 unit tests, 3-way C++20 $\leftrightarrow$ Python $\leftrightarrow$ JS/WASM parity CI, and offline synthetic smoke benchmarks.
 - `scripts/export_blind_artifact.py` — Double-blind submission sanitizer verifying zero personal paths or identifiers.
 

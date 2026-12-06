@@ -96,6 +96,18 @@ void test_cone_axis_all_metrics() {
         norm_sq_f64(x), norm_sq_f64(q), res_dot_qproj, proj.meta.alpha_star, bias, proj.meta.query_bias);
     EXPECT(std::abs(rec_l2 - exact_l2) < 1e-2);
 
+    // Zero-LUT-rebuild shared-query factored alpha* exact algebraic equivalence.
+    const double q_res_dot = dot_f64(res, q);
+    const double mu_res_dot = dot_f64(res, mu);
+    const double beta_i = factored_alpha_star_beta(bias, mu_res_dot);
+    const double factored_res_perp = factored_residual_dot_q_perp(q_res_dot, proj.meta.alpha_star, mu_res_dot);
+    EXPECT(std::abs(factored_res_perp - res_dot_qproj) < 1e-3);
+    const double factored_ip = reconstruct_factored_ip(q_res_dot, proj.meta.alpha_star, beta_i, proj.meta.query_bias);
+    EXPECT(std::abs(factored_ip - exact_ip) < 1e-3);
+    const double factored_l2 = reconstruct_factored_l2_sq(
+        norm_sq_f64(x), norm_sq_f64(q), q_res_dot, proj.meta.alpha_star, beta_i, proj.meta.query_bias);
+    EXPECT(std::abs(factored_l2 - exact_l2) < 1e-2);
+
     // Out-of-cone IVF degradation check: q_dot_mu < 0.5 * ||mu||^2.
     EXPECT(ivf_double_sided_degrades(0.16, 0.64));
     EXPECT(!ivf_double_sided_degrades(0.45, 0.64));

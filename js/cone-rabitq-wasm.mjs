@@ -285,6 +285,31 @@ export function reconstructL2Sq(xNormSq, qNormSq, resDotQProj, alphaStar, biasXM
   return d2 > 0.0 ? d2 : 0.0;
 }
 
+export function factoredAlphaStarBeta(biasXMu, quantizedResDotMu) {
+  return biasXMu - quantizedResDotMu;
+}
+
+export function factoredResidualDotQPerp(quantizedResDotQ, alphaStar, quantizedResDotMu) {
+  return quantizedResDotQ - alphaStar * quantizedResDotMu;
+}
+
+export function reconstructFactoredIp(quantizedResDotQ, alphaStar, betaI, queryBias = 0.0) {
+  return quantizedResDotQ + alphaStar * betaI + queryBias;
+}
+
+export function reconstructFactoredL2Sq(
+  xNormSq,
+  qNormSq,
+  quantizedResDotQ,
+  alphaStar,
+  betaI,
+  queryBias = 0.0,
+) {
+  const ip = reconstructFactoredIp(quantizedResDotQ, alphaStar, betaI, queryBias);
+  const d2 = xNormSq + qNormSq - 2.0 * ip;
+  return d2 > 0.0 ? d2 : 0.0;
+}
+
 export function ivfDoubleSidedDegrades(qDotMu, muNormSq) {
   return 2.0 * qDotMu < muNormSq;
 }

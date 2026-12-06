@@ -76,6 +76,26 @@ def reconstruct_l2_sq(
     bias_x_mu: float,
     query_bias: float = ...,
 ) -> float: ...
+def factored_alpha_star_beta(bias_x_mu: float, quantized_res_dot_mu: float) -> float: ...
+def factored_residual_dot_q_perp(
+    quantized_res_dot_q: float,
+    alpha_star: float,
+    quantized_res_dot_mu: float,
+) -> float: ...
+def reconstruct_factored_ip(
+    quantized_res_dot_q: float,
+    alpha_star: float,
+    beta_i: float,
+    query_bias: float = ...,
+) -> float: ...
+def reconstruct_factored_l2_sq(
+    x_norm_sq: float,
+    q_norm_sq: float,
+    quantized_res_dot_q: float,
+    alpha_star: float,
+    beta_i: float,
+    query_bias: float = ...,
+) -> float: ...
 def ivf_double_sided_degrades(q_dot_mu: float, mu_norm_sq: float) -> bool: ...
 def pythagorean_split_gain(
     weights: npt.NDArray[np.float64],

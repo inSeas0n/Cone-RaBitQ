@@ -340,6 +340,17 @@ NB_MODULE(_cone_rabitq_ext, m) {
     m.def("reconstruct_l2_sq", &reconstruct_l2_sq,
           nb::arg("x_norm_sq"), nb::arg("q_norm_sq"), nb::arg("res_dot_q_proj"),
           nb::arg("alpha_star"), nb::arg("bias_x_mu"), nb::arg("query_bias") = 0.0);
+    m.def("factored_alpha_star_beta", &factored_alpha_star_beta,
+          nb::arg("bias_x_mu"), nb::arg("quantized_res_dot_mu"));
+    m.def("factored_residual_dot_q_perp", &factored_residual_dot_q_perp,
+          nb::arg("quantized_res_dot_q"), nb::arg("alpha_star"),
+          nb::arg("quantized_res_dot_mu"));
+    m.def("reconstruct_factored_ip", &reconstruct_factored_ip,
+          nb::arg("quantized_res_dot_q"), nb::arg("alpha_star"),
+          nb::arg("beta_i"), nb::arg("query_bias") = 0.0);
+    m.def("reconstruct_factored_l2_sq", &reconstruct_factored_l2_sq,
+          nb::arg("x_norm_sq"), nb::arg("q_norm_sq"), nb::arg("quantized_res_dot_q"),
+          nb::arg("alpha_star"), nb::arg("beta_i"), nb::arg("query_bias") = 0.0);
     m.def("ivf_double_sided_degrades", &ivf_double_sided_degrades,
           nb::arg("q_dot_mu"), nb::arg("mu_norm_sq"));
     m.def("pythagorean_split_gain", &py_pythagorean_split_gain,
