@@ -1,0 +1,161 @@
+"""Type stubs for the compiled C++20 nanobind extension `_cone_rabitq_ext`."""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+DEFAULT_ROT_SEED: int
+BLOCK_SIZE: int
+GROUP_DIMS: int
+PLANE1_TAU_Z: float
+WILSON_U_768_1E3: float
+WILSON_U_768_1E4: float
+
+def active_simd_backend() -> str: ...
+
+class Metric(Enum):
+    Cosine = 0
+    InnerProduct = 1
+    L2 = 2
+
+class RotatorKind(Enum):
+    Haar = 0
+    PaddedFht = 1
+    Wht3Mix3 = 2
+
+def compute_spherical_quantile_u(dims: int, delta: float = ...) -> float: ...
+def compute_tan_from_alignment(alignment_c: float) -> float: ...
+def compute_rabitq_1bit_tan(res_norm: float, scale1: float, dims: int) -> float: ...
+def recover_unit_residual_norm(bias_x_mu: float, mu_norm_sq: float) -> float: ...
+def spherical_wilson_interval(rho_hat: float, w: float) -> tuple[float, float]: ...
+def spherical_wilson_upper_bound(rho_hat: float, w: float) -> float: ...
+def spherical_wilson_upper_bound_with_lut_error(
+    rho_hat_lut: float, w: float, eta_lut: float
+) -> float: ...
+def inner_product_upper_bound(
+    est_res_dot_q_perp: float,
+    res_norm: float,
+    q_perp_norm: float,
+    tan_theta: float,
+    u_delta: float,
+    bias_term: float,
+    eta_lut_rho: float = ...,
+) -> float: ...
+def l2_sq_lower_bound(
+    x_norm_sq: float,
+    q_norm_sq: float,
+    alpha_star: float,
+    bias_x_mu: float,
+    query_bias: float,
+    est_res_dot_q_perp: float,
+    res_norm: float,
+    q_perp_norm: float,
+    tan_theta: float,
+    u_delta: float,
+    eta_lut_rho: float = ...,
+) -> float: ...
+def compute_alpha_star_projection(
+    query: npt.NDArray[np.float32],
+    mean_vec: npt.NDArray[np.float32],
+) -> dict[str, Any]: ...
+def reconstruct_inner_product(
+    res_dot_q_proj: float,
+    alpha_star: float,
+    bias_x_mu: float,
+    query_bias: float = ...,
+) -> float: ...
+def reconstruct_l2_sq(
+    x_norm_sq: float,
+    q_norm_sq: float,
+    res_dot_q_proj: float,
+    alpha_star: float,
+    bias_x_mu: float,
+    query_bias: float = ...,
+) -> float: ...
+def ivf_double_sided_degrades(q_dot_mu: float, mu_norm_sq: float) -> bool: ...
+def pythagorean_split_gain(
+    weights: npt.NDArray[np.float64],
+    sub_means: npt.NDArray[np.float32],
+    parent_mean: npt.NDArray[np.float32],
+) -> float: ...
+
+class Rotator:
+    def __init__(
+        self,
+        dims: int,
+        kind: RotatorKind = ...,
+        seed: int = ...,
+    ) -> None: ...
+    @property
+    def dims(self) -> int: ...
+    @property
+    def padded_dims(self) -> int: ...
+    @property
+    def kind(self) -> RotatorKind: ...
+    @property
+    def seed(self) -> int: ...
+    def rotate(self, vec: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]: ...
+    def rotate_double(self, vec: npt.NDArray[np.float32]) -> npt.NDArray[np.float64]: ...
+    def haar_matrix(self) -> npt.NDArray[np.float64]: ...
+
+def encode_1bit_batch(
+    vectors: npt.NDArray[np.float32],
+    mean_vec: npt.NDArray[np.float32],
+    rotator: Rotator,
+    bit_plane2: bool = ...,
+) -> dict[str, Any]: ...
+def encode_extended_b(
+    vec: npt.NDArray[np.float32],
+    mean_vec: npt.NDArray[np.float32],
+    rotator: Rotator,
+    bits: int,
+) -> dict[str, Any]: ...
+def score_extended_b_residual(
+    codes: npt.NDArray[np.uint8],
+    bits: int,
+    scale_b: float,
+    q_rot: npt.NDArray[np.float64],
+) -> float: ...
+def build_lut6(q_rot: npt.NDArray[np.float64]) -> dict[str, Any]: ...
+def score_blocks(
+    num_blocks: int,
+    num_groups: int,
+    blocks: npt.NDArray[np.uint8],
+    lut: npt.NDArray[np.uint8],
+    scales: npt.NDArray[np.float32],
+    biases: npt.NDArray[np.float32],
+    delta: float,
+    lo_total: float,
+    query_bias: float = ...,
+    bias_scale: float = ...,
+) -> npt.NDArray[np.float32]: ...
+def score_blocks_scalar(
+    num_blocks: int,
+    num_groups: int,
+    blocks: npt.NDArray[np.uint8],
+    lut: npt.NDArray[np.uint8],
+    scales: npt.NDArray[np.float32],
+    biases: npt.NDArray[np.float32],
+    delta: float,
+    lo_total: float,
+    query_bias: float = ...,
+    bias_scale: float = ...,
+) -> npt.NDArray[np.float32]: ...
+def score_plane1_candidates(
+    cand_indices: npt.NDArray[np.int32],
+    cand_s1: npt.NDArray[np.float32],
+    num_groups: int,
+    plane1: npt.NDArray[np.uint8],
+    lut: npt.NDArray[np.uint8],
+    scales1: npt.NDArray[np.float32],
+    scales2: npt.NDArray[np.float32],
+    biases: npt.NDArray[np.float32],
+    delta: float,
+    lo_total: float,
+    query_bias: float = ...,
+    bias_scale: float = ...,
+) -> npt.NDArray[np.float32]: ...

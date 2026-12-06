@@ -1,0 +1,28 @@
+# Build & virtual environments
+build/
+dist/
+out/
+.venv/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.pyd
+*.so
+*.dylib
+*.exe
+*.obj
+*.pdb
+*.ilk
+
+# External benchmark datasets & third-party clones
+data/
+third_party/
+blind_dist/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

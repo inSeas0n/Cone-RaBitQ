@@ -1,0 +1,17 @@
+{
+  "name": "cone-rabitq-wasm",
+  "version": "0.1.0",
+  "description": "Standalone JS / WASM SIMD128 reference for Cone-RaBitQ (cone-axis alpha* projection and Spherical-Wilson bounds)",
+  "type": "module",
+  "license": "MIT",
+  "main": "./cone-rabitq-wasm.mjs",
+  "exports": {
+    ".": "./cone-rabitq-wasm.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test.mjs"
+  }
+}
