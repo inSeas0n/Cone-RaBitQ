@@ -38,3 +38,10 @@ paper/*.out
 paper/*.synctex.gz
 paper/*.toc
 paper/*.local.tex
+paper/pvldb/*.aux
+paper/pvldb/*.bbl
+paper/pvldb/*.blg
+paper/pvldb/*.log
+paper/pvldb/*.out
+paper/pvldb/*.toc
+paper/pvldb/*.local.tex
