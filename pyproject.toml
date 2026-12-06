@@ -64,4 +64,5 @@ exclude = ["build", "dist", "out", "blind_dist", "third_party", "data", ".pytest
 
 [tool.pytest.ini_options]
 testpaths = ["proofs", "tests"]
+pythonpath = ["."]
 cache_dir = "out/.pytest_cache"

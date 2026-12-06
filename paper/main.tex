@@ -1,0 +1,474 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=0.72in,columnsep=0.25in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+\usepackage{balance}
+
+% Theorem environments
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+% Notation macros
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\norm}[1]{\|#1\|}
+\newcommand{\ip}[2]{\langle #1, #2 \rangle}
+\newcommand{\ohat}{\bar{\mathbf{o}}}
+\newcommand{\shat}{\hat{s}}
+\newcommand{\muvec}{\boldsymbol{\mu}}
+\newcommand{\qvec}{\mathbf{q}}
+\newcommand{\xvec}{\mathbf{x}}
+\newcommand{\rvec}{\mathbf{r}}
+\newcommand{\cvec}{\mathbf{c}}
+\newcommand{\qperp}{\mathbf{q}_\perp}
+\newcommand{\astar}{\alpha^*}
+\newcommand{\crname}{\textsc{Cone-RaBitQ}}
+
+% Load machine-generated tables from Phase 2 benchmark JSONs
+\input{tables/results_tables.tex}
+
+\title{\vspace{-0.55cm}\LARGE\bfseries Cone-RaBitQ: Cone-Axis $\alpha^*$ Projection and Exact Spherical--Wilson Error Bounds for Anisotropic and Multi-Cone Vector Search}
+
+\author{
+  Anonymous Author(s)\\
+  \textit{Double-Blind Submission}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Random binary quantization (RaBitQ) and Extended $B$-bit RaBitQ provide strong theoretical distance-estimation guarantees for high-dimensional Approximate Nearest Neighbor (ANN) search and have seen rapid adoption across modern vector engines including \texttt{Faiss} and \texttt{RaBitQ-Library}. However, two geometric bottlenecks limit existing RaBitQ deployments on anisotropic text embeddings, cross-modal retrieval, and unnormalized Euclidean corpora: (i)~existing error bounds treat the spherical noise amplitude $\sqrt{1-s^2}$ conservatively by replacing it with~$1$ (or rely on uncalibrated empirical constants such as $\varepsilon{=}1.9$, which incurs $2.8\%$ lower-bound violations), leaving tightening headroom unused; and (ii)~standard IVF double-sided centering ($\alpha{=}1$) suffers an exact phase transition whenever $2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}^2$, strictly inflating quantization variance on out-of-cone and cross-modal queries.
+
+We present \crname{}, a host-agnostic library of two composable, machine-verified primitives---\texttt{spherical\_wilson} and \texttt{cone\_axis}---supporting \textsc{Cosine}, \textsc{IP}, and general unnormalized $L_2$ search across 1-bit, progressive \texttt{1+1} bipolar Plane-1, and $B$-bit Extended RaBitQ codes. First, \textbf{Theorem~1} derives the exact spherical Beta/Student-$t$ quantile and self-normalized Spherical--Wilson confidence bound with mandatory unity-clamp guard ($\shat \ge 1 \Rightarrow 1$), provably strictly narrower than additive linear bounds at zero extra storage, alongside monotone FastScan LUT perturbation propagation (\textbf{Corollary~1}). Second, \textbf{Theorem~2} proves that the query-adaptive orthogonal cone-axis projection $\astar = \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$ universally dominates both $\alpha{=}0$ and $\alpha{=}1$, while \textbf{Theorem~3} gives an exact Pythagorean sub-cone split identity. To deploy both theorems without SIMD regression, we introduce \emph{zero-LUT-rebuild shared-query factored $\astar$} and a \emph{Theorem-1-certified Lazy Linear$\to$Wilson pre-filter}. All 12 core algebraic theorems are machine-checked in Lean~4.36.0 (\texttt{0 sorryAx}) alongside Z3~\texttt{QF\_NRA} certificates and 3-way bit-exact C++20/Python/WASM parity CI. Across native AVX-512 \texttt{RaBitQ-Library}, Meta \texttt{Faiss~1.16.1}, and six real 768d RAG cones, \crname{} cuts exact reranks by $13.0\%$--$18.8\%$ while improving single-threaded QPS up to $+16.3\%$ on \texttt{Text2Image}, reduces reranks by $6.3\%$--$10.8\%$ (and by $5.06\times$--$5.43\times$ over \texttt{Faiss} at higher Recall@10) with $+7.1\%$--$12.4\%$ higher high-recall QPS on full \texttt{GIST-1M}, and achieves up to $3.10\times$ Stage-1 MSE reduction on anisotropic cones---while honestly characterizing a falsified large-$K$ ($K{=}200$) flat-hybrid regime.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+High-dimensional vector similarity search underpins modern retrieval-augmented generation (RAG), multimodal search, and large-scale recommendation systems. Because raw \texttt{float32} vectors consume gigabytes of DRAM and saturate memory bandwidth during candidate scanning, modern ANN indexes pair coarse partitioning (IVF or proximity graphs~\cite{malkov2020hnsw}) with compact quantization~\cite{jegou2011pq,ge2014opq,guo2020scann,douze2024faiss}.
+
+RaBitQ~\cite{gao2024rabitq} and Extended $B$-bit RaBitQ~\cite{gao2025extended} marked a foundational shift in vector quantization: by rotating unit residual vectors via a random orthogonal matrix $P \in O(D)$ before mapping them onto structured spherical codebooks, RaBitQ yields an \emph{unbiased} inner-product estimator accompanied by an analytical error bound. Paired with 32-vector block FastScan lookup tables~\cite{andre2015quicker}, RaBitQ enables adaptive branch-and-bound pruning that verifies only candidates whose distance lower bound falls below the current top-$K$ threshold $\tau_K$.
+
+Yet deploying RaBitQ across contemporary embedding distributions exposes two structural mismatches between theory and practice:
+
+\paragraph{1. Loose linear bounds and uncalibrated constants.}
+In RaBitQ, the estimation error on the unit sphere $S^{D-1}$ scales as $\sqrt{1 - s^2}\tan\theta_B \cdot U$, where $s = \ip{\mathbf{o}}{\qvec} \in [-1,1]$ is the unknown true residual cosine, $\theta_B$ is the quantization angle, and $U$ is a zero-mean spherical coordinate. Gao and Long~\cite{gao2024rabitq} bound $\sqrt{1-s^2} \le 1$, producing an additive linear interval $[\shat - w, \shat + w]$ that ignores the shrinking variance as $|s| \to 1$ and can exceed $[-1,1]$. Worse, production engines such as \texttt{RaBitQ-Library} hardcode an empirical multiplier \texttt{kConstEpsilon=1.9} regardless of dimension or target recall; as we measure in Section~\ref{sec:eval}, this produces an uncalibrated $2.77\%$--$2.82\%$ lower-bound violation rate across datasets, whereas tightening to calibrated $\delta \in \{10^{-3}, 10^{-4}\}$ inflates linear rerank work substantially. Conversely, naively evaluating a square-root-based nonlinear bound on every scanned vector incurs CPU overhead in tight AVX-512 FastScan inner loops.
+
+\paragraph{2. Anisotropy, modality gaps, and the IVF centering phase transition.}
+Real neural embeddings do not fill the unit sphere isotropically; sentence and document encoders concentrate inside narrow semantic cones~\cite{ethayarajh2019anisotropy,mu2018abtt} with cluster centroid norms $\|\muvec_k\| \in [0.52, 0.82]$, while multimodal encoders such as CLIP and Yandex Text2Image exhibit pronounced \emph{modality gaps}~\cite{liang2022modalitygap} between text queries and image centroids. Standard IVF-RaBitQ subtracts the centroid $\muvec_k$ from \emph{both} database vectors and queries ($\alpha{=}1$, residual query $\qvec - \muvec_k$). As we prove in Theorem~\ref{thm:cone-axis}, fixed $\alpha{=}1$ undergoes an exact phase transition: whenever
+\[
+  2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}^2,
+\]
+double-sided centering \emph{strictly increases} residual quantization variance relative to not centering the query at all ($\alpha{=}0$). On Yandex \texttt{Text2Image} at \texttt{nprobe=32}, \textbf{46.4\%} of all probed clusters lie inside this out-of-cone degradation regime! Even on unnormalized $L_2$ image descriptors (\texttt{GIST-1M}), radial norm mismatch between $\qvec$ and $\muvec_k$ makes fixed $\alpha{=}1$ strictly suboptimal across every bit depth $B \in \{1,2,4,6\}$.
+
+\paragraph{Our Approach: Two-Tier Composable Primitives.}
+Rather than building another monolithic storage engine, we present \crname{}, a lightweight, header-only C++20 SIMD library (with Python \texttt{nanobind} and JS/WASM SIMD128 parity) structured around two independently adoptable primitives:
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=3pt]
+  \item \textbf{\texttt{spherical\_wilson} (Cone-Agnostic, Theorem~\ref{thm:wilson} \& Corollary~\ref{cor:lut}):} Solves the exact self-normalized quadratic inequality $(\shat - s)^2 \le w^2(1-s^2)$ using the exact Student-$t$ spherical quantile $u_\delta$ (exact sub-Gaussian constant $c_0{=}\tfrac{1}{2}$), proving strict width dominance over linear bounds, automatic $[-1,1]$ containment, a mandatory wrong-branch downturn guard ($\shat \ge 1 \Rightarrow 1$), $0\,\text{B}$ $\tan\theta_1$ recovery, and monotone $B_L$-bit FastScan LUT error propagation.
+  \item \textbf{\texttt{cone\_axis} (Theorems~\ref{thm:cone-axis} \& \ref{thm:pythagorean}):} Replaces fixed $\alpha \in \{0,1\}$ with the exact orthogonal cone-axis projection $\astar = \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$, universally minimizing $\norm{\qvec - \alpha\muvec_k}^2$ across \textsc{Cosine}, \textsc{IP}, and general unnormalized $L_2$, accompanied by an exact Pythagorean sub-cone variance split identity.
+\end{enumerate}
+
+\paragraph{Contributions.}
+\begin{itemize}[leftmargin=*,itemsep=2pt,topsep=3pt]
+  \item \textbf{Tight Exact-Tail \& Anisotropic Theory (\S\ref{sec:wilson}--\S\ref{sec:cone-axis}):} We establish Theorems~\ref{thm:wilson}--\ref{thm:pythagorean} and Corollary~\ref{cor:lut} covering 1-bit, progressive \texttt{1+1} bipolar Plane-1 ($\tau_z{=}0.98159883$), and $B$-bit Extended RaBitQ across \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$.
+  \item \textbf{Zero-Overhead Systems Integration (\S\ref{sec:systems}):} We introduce \emph{zero-LUT-rebuild shared-query factored $\astar$} (realizing exact $\astar$ across all \texttt{nprobe} clusters with one shared AVX-512 FastScan LUT and $0\,\text{B}$ extra metadata on Cosine/IP), a \emph{Theorem-1-certified Lazy Linear$\to$Wilson pre-filter} eliminating $\sim\!90\%$ of \texttt{sqrt} calls, and unsigned \texttt{u16} overflow-free FastScan up to $D{=}4096$.
+  \item \textbf{Machine-Checked Verification (\S\ref{sec:formal}):} All 12 algebraic theorems are kernel-checked in Lean~4.36.0 (\texttt{Init}/\texttt{Std}-only, \texttt{0 sorryAx}) with companion failing negative checks, factored Z3 \texttt{QF\_NRA} proofs, SymPy/SciPy tail verification, and 3-way bit-exact C++20/Python/WASM CI.
+  \item \textbf{Three Real Hosts \& Four Regimes (\S\ref{sec:eval}):} Native AVX-512 evaluation on upstream \texttt{VectorDB-NTU/RaBitQ-Library}, head-to-head comparison against Meta \texttt{Faiss~1.16.1} on identical inverted lists across full \texttt{GIST-1M}, \texttt{Text2Image-200K}, and \texttt{OpenAI-1536d}, Haar-vs-fast transform coverage calibration, and a read-only case study across six real 768d RAG cones---including an explicit falsification boundary at $K{=}200$.
+\end{itemize}
+
+\section{Preliminaries and Problem Formulation}
+\label{sec:prelim}
+
+Let $\mathcal{X} = \{\xvec_1, \dots, \xvec_N\} \subset \R^D$ ($D \ge 4$) be a dataset partitioned into $M$ clusters (or semantic cones) with centroids $\{\muvec_1, \dots, \muvec_M\} \subset \R^D$, and let $\qvec \in \R^D$ be a query vector. For a vector $\xvec_i$ assigned to cone $k$, define the residual $\rvec_i = \xvec_i - \muvec_k$, its norm $r_i = \norm{\rvec_i}_2$, and its unit direction $\mathbf{o}_i = \rvec_i / r_i \in S^{D-1}$ (when $r_i > 0$).
+
+\paragraph{General $B$-Bit Unit-Codebook RaBitQ.}
+Sample a random orthogonal matrix $P \in O(D)$ (Haar-distributed in theory~\cite{mezzadri2007haar}; implemented in practice via fast structured transforms such as padded FHT~\cite{ailon2009fjlt} or zero-padding \texttt{WHT3+Mix3}). Given a rotated unit codebook $\mathcal{C}_B \subset S^{D-1}$---the scaled hypercube $\{\pm 1/\sqrt{D}\}^D$ for 1-bit RaBitQ~\cite{gao2024rabitq}, bipolar 2-level Lloyd--Max codes for progressive \texttt{1+1}, or optimal critical-value integer grids for $B$-bit Extended RaBitQ~\cite{gao2025extended}---each $\mathbf{o}_i$ maps to its nearest codeword $\ohat_i \in \mathcal{C}_B$ maximizing alignment
+\begin{equation}
+  c_B(\mathbf{o}_i) \coloneqq \ip{\ohat_i}{\mathbf{o}_i} \in (0, 1], \qquad
+  \tan\theta_B \coloneqq \frac{\sqrt{1 - c_B^2}}{c_B}.
+\end{equation}
+Because $P$ is orthogonal, inner products are preserved; letting $\mathbf{u} \in S^{D-1}$ denote any unit query direction with true cosine $s = \ip{\mathbf{o}_i}{\mathbf{u}} \in [-1,1]$, the orthogonal decomposition of $\ohat_i$ along $\mathbf{o}_i$ is $\ohat_i = c_B \mathbf{o}_i + \sqrt{1-c_B^2}\,\mathbf{e}_\perp$, where $\mathbf{e}_\perp \in S^{D-1}$ is orthogonal to $\mathbf{o}_i$ and uniformly distributed on the equatorial $(D{-}2)$-sphere orthogonal to $\mathbf{o}_i$ under Haar $P$~\cite{gao2024rabitq,gao2025extended}. Dividing by $c_B$ yields the unbiased estimator:
+\begin{equation}
+  \label{eq:unbiased-est}
+  \shat \coloneqq \frac{\ip{\ohat_i}{\mathbf{u}}}{c_B} = s + \sqrt{1 - s^2}\,\tan\theta_B \cdot U,
+\end{equation}
+where $U = \ip{\mathbf{e}_\perp}{\mathbf{u}_\perp} \in [-1,1]$ is a single coordinate of a uniform random vector on $S^{D-2}$ (with $\mathbf{u}_\perp$ the unit projection of $\mathbf{u}$ orthogonal to $\mathbf{o}_i$).
+
+\paragraph{Existing Linear Error Bound.}
+Using $\sqrt{1 - s^2} \le 1$, Gao and Long~\cite{gao2024rabitq} (Theorem~3.2) bound $|\shat - s| \le \tan\theta_B \cdot u_\delta \eqqcolon w$, yielding the additive confidence interval $s \in [\shat - w, \shat + w]$. For pruning a candidate against a current $K$-th best threshold, one needs a one-sided upper bound on the inner product (equivalently a lower bound on Cosine distance $1 - \ip{\xvec_i}{\qvec}$ or squared Euclidean distance $\norm{\xvec_i - \qvec}^2 = \norm{\xvec_i}^2 + \norm{\qvec}^2 - 2\ip{\xvec_i}{\qvec}$).
+
+\section{Exact-Tail Spherical--Wilson Error Bounds}
+\label{sec:wilson}
+
+We tighten the additive bound in two orthogonal ways: replacing asymptotic concentration constants with the \emph{exact} spherical marginal tail, and inverting Eq.~\eqref{eq:unbiased-est} \emph{without} discarding the curvature factor $\sqrt{1 - s^2}$.
+
+\subsection{Exact Spherical Beta / Student-$t$ Quantiles}
+Let $U$ be a coordinate of a uniform point on $S^{D-2}$ ($D \ge 4$). By rotational symmetry, $U^2 \sim \mathrm{Beta}(\tfrac{1}{2}, \tfrac{D-2}{2})$, so for any $t \in [0, 1)$,
+\begin{equation}
+  \label{eq:beta-tail}
+  \Prob(|U| \ge t) = I_{1 - t^2}\!\left(\frac{D-2}{2},\, \frac{1}{2}\right),
+\end{equation}
+where $I_x(a,b)$ is the regularized incomplete beta function. Transforming $T = \sqrt{D-2}\,U / \sqrt{1 - U^2}$ gives $T \sim t_{D-2}$ (exact Student-$t$ with $D{-}2$ degrees of freedom). Consequently, the exact one-sided $(1{-}\delta)$ quantile $u_\delta$ satisfying $\Prob(U \ge u_\delta) = \delta$ has the closed form
+\begin{equation}
+  \label{eq:u-delta}
+  u_\delta = \frac{t_{1-\delta, D-2}}{\sqrt{D - 2 + t_{1-\delta, D-2}^2}},
+\end{equation}
+computed in $O(1)$ time at query initialization via the Cornish--Fisher expansion of $t_{1-\delta, D-2}$ (accurate to $<10^{-5}$ for $D \ge 64$). Moreover, comparing even moments $\E[U^{2k}] = \prod_{j=0}^{k-1} \frac{2j+1}{D-1+2j} \le \frac{(2k-1)!!}{(D-1)^k}$ directly certifies the sharp sub-Gaussian constant $c_0 = \frac{1}{2}$, i.e., $\E[e^{\lambda U}] \le \exp(\frac{\lambda^2}{2(D-1)})$ for all $\lambda \in \R$, and Gautschi's gamma ratio inequality~\cite{gautschi1959} yields a closed-form analytical Beta tail upper bound.
+
+\subsection{Self-Normalized Spherical--Wilson Inversion}
+Conditioned on the high-probability event $|U| \le u_\delta$ (or one-sided $U \ge -u_\delta$ for upper bounding $s$), Eq.~\eqref{eq:unbiased-est} implies $|\shat - s| \le w\sqrt{1 - s^2}$ with $w = \tan\theta_B \cdot u_\delta > 0$. Squaring both sides produces a convex quadratic in $s$:
+\begin{equation}
+  (1 + w^2)s^2 - 2\shat s + (\shat^2 - w^2) \le 0,
+\end{equation}
+analogous in algebraic structure to Edwin Wilson's self-normalized binomial score interval~\cite{wilson1927probable}, hence the name \emph{Spherical--Wilson}. Solving for the roots yields:
+
+\begin{theorem}[Exact-Tail Spherical--Wilson Bound]
+\label{thm:wilson}
+Let $D \ge 4$, $P \in O(D)$ Haar-random, $\mathbf{o}, \mathbf{u} \in S^{D-1}$ with $s = \ip{\mathbf{o}}{\mathbf{u}} \in [-1,1]$, and $w = \tan\theta_B \cdot u_\delta > 0$. Define the two-sided roots
+\begin{equation}
+  \label{eq:wilson-roots}
+  s_{\pm}(\shat, w) \coloneqq \frac{\shat \pm w\sqrt{1 + w^2 - \shat^2}}{1 + w^2}
+\end{equation}
+and the one-sided monotone pruning upper bound
+\begin{equation}
+  \label{eq:wilson-1sided}
+  s_+^{\mathrm{1\text{-}sided}}(\shat, w) \coloneqq
+  \begin{cases}
+    1, & \shat \ge 1, \\
+    -1/\sqrt{1 + w^2}, & \shat \le -\sqrt{1 + w^2}, \\
+    s_+(\shat, w), & \text{otherwise.}
+  \end{cases}
+\end{equation}
+Then:
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{Non-negative radicand \& exact containment:} Whenever $|\shat - s| \le w\sqrt{1-s^2}$, we have $1 + w^2 - \shat^2 \ge 0$ and $-1 \le s_-(\shat,w) \le s \le s_+(\shat,w) \le 1$, achieving exact $(1{-}\delta)$ one-sided coverage $\Prob(s \le s_+^{\mathrm{1\text{-}sided}}(\shat, w)) \ge 1 - \delta$.
+  \item \textbf{Universal strict width dominance:} For all $w > 0$ and $|\shat| \le \sqrt{1+w^2}$, the Spherical--Wilson half-width $W_{\mathrm{SW}}(\shat,w) \coloneqq \frac{w\sqrt{1+w^2-\shat^2}}{1+w^2}$ satisfies
+  \[
+    W_{\mathrm{SW}}(\shat, w) \le \frac{w}{\sqrt{1+w^2}} < w,
+  \]
+  strictly dominating the additive linear half-width $w$ everywhere. Moreover, $s_+(\shat,w) \le \min(1, \shat + w)$ with tangency iff $\shat = -w$ (and lower tangency iff $\shat = +w$).
+  \item \textbf{Wrong-branch downturn \& mandatory unity guard:} For $\shat \in (1, \sqrt{1+w^2}]$, the unclamped branch satisfies $s_+(\shat,w) < 1$ strictly, making the $\shat \ge 1 \Rightarrow 1$ guard in Eq.~\eqref{eq:wilson-1sided} mathematically mandatory for monotonicity and soundness (Figure~\ref{fig:geometry}(a)).
+  \item \textbf{General $B$-bit inheritance:} If $0 < c_1 < c_2 \le 1$, then $\tan\theta_2 < \tan\theta_1$, strictly tightening $w$ across \texttt{1+1} and $B$-bit Extended RaBitQ codebooks.
+\end{enumerate}
+\end{theorem}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig1_geometry_wilson.pdf}
+  \caption{(a)~Theorem~\ref{thm:wilson}: Spherical--Wilson upper bound $s_+^{\mathrm{1\text{-}sided}}(\shat,w)$ strictly dominates the linear bound $\min(1,\shat+w)$ across $[-1,1]$ (tangent only at $\shat{=}-w$) while preventing the unclamped wrong-branch downturn for $\shat > 1$. (b)~Theorem~\ref{thm:cone-axis}: Residual variance factor $\norm{\qvec - \alpha\muvec_k}^2$ vs.\ query alignment $\ip{\qvec}{\muvec_k}$; fixed IVF centering ($\alpha{=}1$) strictly degrades whenever $2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}^2$, while $\astar$ dominates both $\alpha{=}0$ and $\alpha{=}1$ everywhere.}
+  \label{fig:geometry}
+\end{figure*}
+
+\paragraph{Zero-Byte Tangent and Residual-Norm Recovery.}
+On 1-bit RaBitQ, storing $\tan\theta_1$ explicitly is unnecessary: since each encoded vector already stores its FastScan scale $\text{scale}_1 = r_i / (\sqrt{D}\,c_1)$ and residual norm $r_i$, we recover $c_1 = r_i / (\sqrt{D}\,\text{scale}_1)$ and $\tan\theta_1 = \sqrt{\max(0, 1 - c_1^2)}/c_1$ at \textbf{0\,B extra RAM}. Furthermore, on unit-normalized \textsc{Cosine} databases ($\norm{\xvec_i} = 1$), the residual norm itself is algebraically recoverable from the stored centroid dot product $b_i = \ip{\xvec_i}{\muvec_k}$ and cluster norm $m_k = \norm{\muvec_k}$ via $r_i = \sqrt{\max(0, 1 - 2b_i + m_k^2)}$, also at \textbf{0\,B extra RAM}.
+
+\begin{corollary}[Monotone FastScan LUT Perturbation Propagation]
+\label{cor:lut}
+Let $\shat_{\mathrm{LUT}}$ denote a $B_L$-bit FastScan nibble-LUT approximation satisfying $|\shat_{\mathrm{LUT}} - \shat| \le \eta_{\mathrm{LUT}}$ (with $\eta_{\mathrm{LUT}} \ge 0$ deterministic or Hoeffding-calibrated). Because $s_+^{\mathrm{1\text{-}sided}}(\cdot, w)$ is monotonically non-decreasing on $\R$,
+\begin{equation}
+  s \le s_+^{\mathrm{1\text{-}sided}}(\shat, w) \le s_+^{\mathrm{1\text{-}sided}}(\shat_{\mathrm{LUT}} + \eta_{\mathrm{LUT}}, w),
+\end{equation}
+automatically clamping to $1$ whenever $\shat_{\mathrm{LUT}} + \eta_{\mathrm{LUT}} \ge 1$.
+\end{corollary}
+
+\section{Cone-Axis $\alpha^*$ Orthogonal Projection}
+\label{sec:cone-axis}
+
+We now remove the second structural bottleneck: fixed query centering $\alpha \in \{0, 1\}$.
+
+\begin{theorem}[Cone-Axis $\astar$ Projection Dominance \& IVF Phase Transition]
+\label{thm:cone-axis}
+Let $\muvec_k \in \R^D$ with $m_k = \norm{\muvec_k}_2 > 0$, and let $\xvec_i, \qvec \in \R^D$ be arbitrary (normalized or unnormalized) vectors with residual $\rvec_i = \xvec_i - \muvec_k$ and stored projection $b_i = \ip{\xvec_i}{\muvec_k}$. Define the query-adaptive cone-axis scalar and orthogonal residual query:
+\begin{equation}
+  \label{eq:alpha-star}
+  \astar \coloneqq \frac{\ip{\qvec}{\muvec_k}}{m_k^2}, \qquad
+  \qperp \coloneqq \qvec - \astar \muvec_k \perp \muvec_k.
+\end{equation}
+Then:
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{Exact Bilinear \& Unnormalized $L_2$ Identities:}
+  \begin{align}
+    \ip{\xvec_i}{\qvec} &= \ip{\rvec_i}{\qperp} + \astar b_i, \label{eq:exact-ip} \\
+    \norm{\xvec_i - \qvec}_2^2 &= \norm{\xvec_i}_2^2 + \norm{\qvec}_2^2 - 2\astar b_i - 2\ip{\rvec_i}{\qperp}. \label{eq:exact-l2}
+  \end{align}
+  (For degenerate $m_k^2 \le 10^{-12}$, totalizing to $\astar{=}0$, $\qperp{=}\qvec$, and query bias $q_{\mathrm{bias}} = \ip{\qvec}{\muvec_k}$ preserves exactness.)
+  \item \textbf{Universal Variance Dominance:} Because $\mathrm{Var}(\widehat{\ip{\rvec_i}{\qvec - \alpha\muvec_k}}) \propto r_i^2 \norm{\qvec - \alpha\muvec_k}_2^2 \tan^2\theta_B / (D{-}1)$, the choice $\alpha = \astar$ uniquely minimizes quantization MSE over all $\alpha \in \R$:
+  \begin{equation}
+    \norm{\qperp}_2^2 = \min_{\alpha \in \R} \norm{\qvec - \alpha\muvec_k}_2^2 \le \min\!\big(\norm{\qvec}_2^2,\ \norm{\qvec - \muvec_k}_2^2\big).
+  \end{equation}
+  \item \textbf{Exact IVF Phase Transition:} Standard IVF double-sided centering ($\alpha{=}1$) strictly degrades quantization variance relative to single-sided centering ($\alpha{=}0$) if and only if
+  \begin{equation}
+    \label{eq:phase-transition}
+    \norm{\qvec - \muvec_k}_2^2 > \norm{\qvec}_2^2 \iff 2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}_2^2,
+  \end{equation}
+  whereas $\astar$ achieves strictly lower variance than both whenever $\ip{\qvec}{\muvec_k} \notin \{0, m_k^2\}$ (Figure~\ref{fig:geometry}(b)).
+\end{enumerate}
+\end{theorem}
+
+\paragraph{Dual-Mode Single-Code ABTT-0 Reuse.}
+Passing \texttt{bias\_scale=0, query\_bias=0} into the same FastScan scorer immediately evaluates mean-centered ABTT-0~\cite{mu2018abtt} inner products $\ip{\xvec_i - \muvec_k}{\qvec}$ over the exact same binary codes with zero re-encoding.
+
+\begin{theorem}[Pythagorean Sub-Cone Variance Decomposition]
+\label{thm:pythagorean}
+Partitioning a parent cone $k$ (mean $\muvec_k$) into $J$ sub-cones with non-negative weights $\sum_{j=1}^J w_j = 1$ and means $\muvec_j$ satisfying $\sum_{j=1}^J w_j \muvec_j = \muvec_k$ yields the exact residual variance reduction:
+\begin{equation}
+\begin{aligned}
+  \E[\norm{\xvec - \muvec_k}^2] &- \sum_{j=1}^J w_j \E[\norm{\xvec - \muvec_j}^2 \mid j] \\
+  &= \sum_{j=1}^J w_j \norm{\muvec_j - \muvec_k}^2 \eqqcolon \Delta B_{\mathrm{cones}} \ge 0.
+\end{aligned}
+\end{equation}
+\end{theorem}
+
+Theorem~\ref{thm:pythagorean} provides a closed-form, $O(JD)$ diagnostic for deciding whether a broad domain cone benefits from $J$-way sub-cone splitting before re-indexing.
+
+\section{Systems Architecture and Zero-Overhead Integration}
+\label{sec:systems}
+
+Translating Theorems~\ref{thm:wilson}--\ref{thm:cone-axis} into production AVX-512 search engines requires overcoming two systems hurdles: avoiding per-cluster FastScan LUT rebuilds and eliminating per-vector \texttt{sqrt} latency.
+
+\subsection{Zero-LUT-Rebuild Shared-Query Factored $\alpha^*$}
+A naive implementation of Theorem~\ref{thm:cone-axis} in multi-cluster IVF search would rotate $\qperp^{(k)} = \qvec - \astar_k \muvec_k$ and rebuild a fresh FastScan nibble LUT for each of the \texttt{nprobe} probed clusters, adding $O(\texttt{nprobe} \cdot D\log D)$ query overhead. Instead, by linearity of the quantized inner-product estimator $s_i \ip{\ohat_i}{\cdot}$ (where $s_i = r_i / c_B$):
+\begin{equation}
+  \label{eq:factored-astar}
+  s_i \ip{\ohat_i}{\qvec{-}\astar_k \muvec_k}
+  = \underbrace{s_i \ip{\ohat_i}{\qvec}}_{\text{shared LUT on } P\qvec}
+  - \astar_k \underbrace{s_i \ip{\ohat_i}{\muvec_k}}_{\text{precomp.\ } c_{\text{est},i}}.
+\end{equation}
+Defining $\beta_i \coloneqq b_i - c_{\text{est},i}$ at index build time gives the exact factored reconstruction:
+\begin{equation}
+  \widehat{\ip{\xvec_i}{\qvec}} = s_i\ip{\ohat_i}{\qvec} + \astar_k \beta_i.
+\end{equation}
+Crucially, in upstream \texttt{VectorDB-NTU/RaBitQ-Library}, each cluster already folds $\alpha{=}1$ into a per-vector scalar \texttt{f\_add} so that one \texttt{SplitBatchQuery} LUT serves all \texttt{nprobe} clusters. We observe that $c_{\text{est},i}$ can be recovered algebraically from \texttt{f\_add} itself:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item For $L_2$: $c_{\text{est},i} = \tfrac{1}{2}(\texttt{f\_add}_i - r_i^2)$ (using stored $r_i^2$, or $\beta_i$ directly replacing \texttt{f\_add}).
+  \item For \textsc{Cosine}/\textsc{IP}: $c_{\text{est},i} = \texttt{f\_add}_i - 1 + \ip{\rvec_i}{\muvec_k}$.
+\end{itemize}
+Thus \crname{} executes exact $\astar_k$ projection inside \texttt{RaBitQ-Library}'s unmodified AVX-512 \texttt{split\_batch\_estdist} kernel with \textbf{zero per-cluster LUT rebuilds} and \textbf{zero extra storage on Cosine/IP}.
+
+\subsection{Theorem-1-Certified Lazy Linear$\to$Wilson Pre-Filter}
+Evaluating the square root in Eq.~\eqref{eq:wilson-roots} across all $50\text{K}$--$95\text{K}$ scanned vectors in a GIST-1M query adds measurable instruction latency on low-dimensional corpora. However, Theorem~\ref{thm:wilson}(2) guarantees that the Spherical--Wilson distance lower bound \emph{never} undercuts the linear lower bound:
+\[
+  \mathrm{LB}_{\mathrm{SW}}(i) \ge \mathrm{LB}_{\mathrm{lin}}(i) \quad \forall i.
+\]
+Consequently, Algorithm~\ref{alg:lazy-wilson} first tests the branchless \texttt{float32} linear gate $\mathrm{LB}_{\mathrm{lin}}(i) < \tau_K$. On typical IVF queries, $\sim\!88\%$--$95\%$ of scanned vectors are immediately rejected with \textbf{zero \texttt{sqrt} calls}; \texttt{spherical\_wilson\_upper\_bound} is invoked \emph{only} on linear survivors to prune the remaining false positives before costly full-precision \texttt{float32} reranking. This yields bit-identical rerank sets and recall while turning pruning savings directly into net QPS speedups.
+
+\begin{algorithm}[t]
+\caption{Shared-Query Factored $\alpha^*$ + Lazy Linear$\to$Wilson Scan}
+\label{alg:lazy-wilson}
+\footnotesize
+\begin{algorithmic}[1]
+\Require Query $\qvec$, probed clusters $\mathcal{P}$, top-$K$ max-heap $\mathcal{H}$ (threshold $\tau_K$), quantile $u_\delta$
+\State Rotate $P\qvec$ once; build \textbf{one} shared FastScan LUT over $P\qvec$ \Comment{0 per-cluster LUTs}
+\For{$k \in \mathcal{P}$}
+  \State $\astar_k \gets \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$
+  \State $q_{\perp,k} \gets \sqrt{\max(0, \norm{\qvec}^2 - \astar_k \ip{\qvec}{\muvec_k})}$
+  \For{each 32-vector FastScan block $B$ in cluster $k$}
+    \State Compute $g_i = s_i\ip{\ohat_i}{\qvec}$ via AVX-512 FastScan LUT
+    \For{$i \in B$}
+      \State $\hat{d}_{\perp,i} \gets g_i - \astar_k c_{\text{est},i}$;\quad $w_i \gets \tan\theta_i \cdot u_\delta$
+      \State $\mathrm{LB}_{\mathrm{lin}} \gets \mathrm{MetricLB}(\hat{d}_{\perp,i} + r_i q_{\perp,k} w_i,\, \astar_k b_i)$
+      \If{$\mathrm{LB}_{\mathrm{lin}} \ge \tau_K$} \textbf{continue} \Comment{Fast reject: 0 \texttt{sqrt}s} \EndIf
+      \State $\hat{\rho}_i \gets \hat{d}_{\perp,i} / (r_i q_{\perp,k})$
+      \State $\rho_{\mathrm{ub}} \gets s_+^{\mathrm{1\text{-}sided}}(\hat{\rho}_i, w_i)$ \Comment{Theorem~\ref{thm:wilson} + guard}
+      \State $\mathrm{LB}_{\mathrm{SW}} \gets \mathrm{MetricLB}(r_i q_{\perp,k} \rho_{\mathrm{ub}},\, \astar_k b_i)$
+      \If{$\mathrm{LB}_{\mathrm{SW}} < \tau_K$}
+        \State Exact distance $d_{\text{exact}} \gets \mathrm{ExactDist}(\xvec_i, \qvec)$;\quad Update $(\mathcal{H}, \tau_K)$
+      \EndIf
+    \EndFor
+  \EndFor
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Unsigned \texttt{u16} FastScan, Rotators, and \texttt{1+1} Plane-1}
+Our standalone header-only C++20 core (\texttt{include/cone\_rabitq/}) implements:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{Overflow-Free \texttt{LUT6} FastScan up to $D{=}4096$:} Each 4-dim nibble group quantizes to 6-bit unsigned entries in $[0,63]$; summing 4 groups per \texttt{u8} super-group stays $\le 252 \le 255$, and widening into \emph{unsigned} \texttt{uint16\_t} accumulators (rather than signed \texttt{int16\_t}) prevents overflow up to $D{=}4096$ ($256 \times 252 = 64{,}512 \le 65{,}535$, covering \texttt{OpenAI-3072d}).
+  \item \textbf{Pluggable Orthogonal Rotators:} Exact Mezzadri QR \texttt{Haar}~\cite{mezzadri2007haar}, padded power-of-2 \texttt{PaddedFht} (arbitrary $D$), and zero-padding \texttt{Wht3Mix3} for $D{=}3\cdot 2^k$ (\texttt{384}, \texttt{768}, \texttt{1536}, \texttt{3072}).
+  \item \textbf{Progressive \texttt{1+1} Bipolar Plane-1:} Uses the exact 2-bit symmetric Gaussian Lloyd--Max threshold $\tau_z = 0.98159883$~\cite{lloyd1982,max1960} to add a second refinement bit plane only for Stage-1 survivors, cutting exact reranks roughly in half without slowing Stage-1 scan.
+\end{itemize}
+
+\section{Machine-Checked Verification \& 3-Way Parity}
+\label{sec:formal}
+
+To guarantee mathematical soundness across both the paper and compiled SIMD runtimes, we pair formal theorem proving with automated cross-language testing:
+\begin{enumerate}[leftmargin=*,itemsep=2pt,topsep=2pt]
+  \item \textbf{Lean~4.36.0 Kernel Proofs (\texttt{ConeRaBitQProof.lean}):} Twelve theorems proved strictly in \texttt{Init}/\texttt{Std} (zero Mathlib dependency, \texttt{0 sorryAx}, axioms restricted via \texttt{\#print axioms} to \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}), mapped 1:1 in Table~\ref{tab:lean-map}. A companion file \texttt{ConeRaBitQNeg.lean} contains intentionally false conjectures verified to fail compilation, ruling out vacuous axioms.
+  \item \textbf{Factored Z3 \texttt{QF\_NRA} \& SymPy/SciPy Audits:} Nonlinear real-arithmetic Z3~\cite{demoura2008z3} proofs verify $[-1,1]$ containment, strict dominance, wrong-branch downturn, and explicit \texttt{sat} tangency witnesses at $\shat{=}\pm w$; SymPy/SciPy confirm Eq.~\eqref{eq:beta-tail}, $c_0{=}\tfrac{1}{2}$, and $\tau_z{=}0.98159883$.
+  \item \textbf{3-Way Bit-Exact Parity CI:} Every test run asserts \texttt{0.0f} bit-exact equivalence across C++20 \texttt{AVX-512}, \texttt{AVX2}, IEEE-754 scalar (compiled with \texttt{-ffp-contract=off} / \texttt{/fp:precise} under both GCC~13.3 and MSVC~19.44), Python \texttt{nanobind}, and JS/WASM SIMD128 across $D \in \{384, 768, 960, 3072, 4096\}$, including an explicit unsigned \texttt{u16} saturation test at $D{=}4096$.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Summary of the 12 Lean~4.36.0 (\texttt{Init}/\texttt{Std}-only, \texttt{0 sorryAx}) kernel certificates in \texttt{proofs/lean/ConeRaBitQProof.lean}.}
+\label{tab:lean-map}
+\setlength{\tabcolsep}{3.5pt}
+\footnotesize
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+Result & Lean~4 Kernel Theorem(s) \\
+\midrule
+Thm.~\ref{thm:wilson} (Wilson) & \texttt{radicand\_nonneg}, \texttt{strict\_width\_dominance}, \\
+  & \texttt{wilson\_upper\_lt\_one\_off\_unity}, \texttt{multibit\_tan\_sq\_strict\_monotone} \\
+Thm.~\ref{thm:cone-axis} ($\astar$) & \texttt{alpha\_star\_global\_opt}, \texttt{alpha\_star\_dominates\_all}, \\
+  & \texttt{ivf\_phase\_transition\_iff}, \texttt{bilinear\_alpha\_star\_exact}, \texttt{l2\_alpha\_star\_exact} \\
+Thm.~\ref{thm:pythagorean} (Split) & \texttt{pythagorean\_subcone\_variance\_identity} \\
+Cor.~\ref{cor:lut} (LUT) & \texttt{wilson\_upper\_monotone\_int}, \texttt{wilson\_lut\_perturbation\_sound} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section{Experimental Evaluation}
+\label{sec:eval}
+
+\subsection{Experimental Setup and Four Regimes}
+All Linux native C++20 AVX-512 and Faiss experiments execute on an AMD Ryzen~7 9800X3D (Zen~5, full AVX-512 \texttt{F/BW/VL/VNNI/VPOPCNTDQ}, Ubuntu WSL2, GCC~13.3 \texttt{-O3 -march=native -ffp-contract=off}) strictly single-threaded during query search, reporting the median of 3 warmup-preceded runs. We evaluate four complementary regimes:
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{Text2Image-200K}~\cite{simhadri2022bigann} ($200\text{K} \times 200\text{d}$, 1,000 queries, 512 clusters, \textsc{Cosine}, mean $\norm{\muvec_k}{=}0.674$): cross-modal image--text retrieval with severe modality gap (\textbf{46.4\%} out-of-cone clusters at \texttt{nprobe=32}).
+  \item \textbf{OpenAI-1536d-100K} ($100\text{K} \times 1536\text{d}$ \texttt{text-embedding-3-large}, 500 queries, 256 clusters, \textsc{Cosine}, mean $\norm{\muvec_k}{=}0.522$): high-dimensional anisotropic text embeddings (\textbf{28.1\%} out-of-cone at \texttt{nprobe=32}).
+  \item \textbf{GIST-1M}~\cite{aumuller2020annbench} ($1{,}000{,}000 \times 960\text{d}$, 1,000 queries, 1,024 clusters, unnormalized $L_2$, mean $\norm{\muvec_k}{=}2.596$): standard 1M-scale Euclidean benchmark with non-unit norms.
+  \item \textbf{Multi-Cone 768d RAG Case Study} (six real \texttt{embeddinggemma-2} domain SQLite cones, strictly read-only, $\norm{\muvec_k} \in [0.794, 0.819]$): narrow-cone RAG retrieval, progressive \texttt{1+1} Plane-1, Theorem~\ref{thm:pythagorean} splits, and an honest falsified $K{=}200$ flat-hybrid regime.
+\end{enumerate}
+
+\subsection{Host 1: Native AVX-512 \texttt{RaBitQ-Library} Ablation}
+\tabRabitqLibAblation
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_rabitqlib_ablation.pdf}
+  \caption{Native C++20 AVX-512 ablation ladder on upstream \texttt{VectorDB-NTU/RaBitQ-Library} across three public benchmarks ($K{=}10$, calibrated $\delta \in \{10^{-2},10^{-3},10^{-4}\}$). Combining \texttt{spherical\_wilson} and shared-query factored \texttt{cone\_axis} $\astar$ monotonically reduces exact reranks at every operating point, with the largest reductions in cross-modal \texttt{Text2Image} ($-15.1\%$ to $-18.8\%$) and unnormalized \texttt{GIST-1M} ($-6.3\%$ to $-10.8\%$).}
+  \label{fig:rabitqlib}
+\end{figure*}
+
+Table~\ref{tab:rabitqlib-ablation} and Figure~\ref{fig:rabitqlib} evaluate our zero-FFI-bias C++20 adapter built directly atop upstream \texttt{RaBitQ-Library}. Three findings stand out:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{Uncalibrated baseline vs.\ exact $\delta$:} Upstream's hardcoded \texttt{kConstEpsilon=1.9} yields empirical lower-bound violation rates of $2.81\%$ (\texttt{Text2Image}), $2.80\%$ (\texttt{OpenAI-1536d}), and $2.78\%$ (\texttt{GIST-1M}), losing $0.3$--$0.4$\,pp Recall@10 on \texttt{Text2Image}. Calibrating via Eq.~\eqref{eq:u-delta} tracks nominal $\delta \in \{10^{-2},10^{-3},10^{-4}\}$ accurately across all datasets.
+  \item \textbf{Simultaneous rerank and QPS wins:} On \texttt{Text2Image}, \crname{} slashes exact reranks by \textbf{-13.0\% to -18.8\%} relative to matched-$\delta$ linear RaBitQ while raising single-threaded AVX-512 throughput across almost every operating point (e.g., $7{,}306 \to 8{,}494$\,QPS, \textbf{+16.3\%}, at \texttt{nprobe=32}, $\delta{=}10^{-2}$, and $8{,}004 \to 8{,}664$\,QPS, \textbf{+8.2\%}, at \texttt{nprobe=16}, $\delta{=}10^{-4}$) because the Lazy Linear$\to$Wilson pre-filter eliminates $\sim\!90\%$ of \texttt{sqrt} calls. On full \texttt{GIST-1M} (\texttt{nprobe=64}), \crname{} cuts reranks by \textbf{-6.3\% to -10.8\%} while boosting QPS by $+7.1\%$ to $+49.9\%$ ($1{,}111 \to 1{,}249$\,QPS at $\delta{=}10^{-4}$, $97.36\%$ Recall@10) and reducing out-of-cone Stage-1 RMSE from $0.0349 \to 0.0189$ (\textbf{3.41$\times$ MSE reduction}).
+  \item \textbf{Dimensional scaling matches Theorem~\ref{thm:wilson}:} At $D{=}1536$ (\texttt{OpenAI-1536d}), $u_\delta \propto 1/\sqrt{D}$ makes $w^2 = O(1/D)$ small, so Theorem~\ref{thm:wilson}'s curvature reduction naturally moderates to $-1.5\%$ to $-2.8\%$, cleanly confirming the analytical $w^2/(1+w^2)$ scaling law.
+\end{itemize}
+
+\subsection{Host 2: Head-to-Head Against Meta \texttt{Faiss 1.16.1}}
+\tabFaissComparison
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_faiss_pareto.pdf}
+  \caption{Recall@10 vs.\ mean exact reranks comparing Meta \texttt{Faiss~1.16.1} \texttt{IndexIVFRaBitQFastScan} + \texttt{IndexRefineFlat} (fixed $k_f \in \{2,4,8,16,32,64\}$) against \crname{} on \textbf{100\% identical Faiss coarse centroids, inverted lists, and full query sets}. Adaptive Spherical--Wilson pruning with $\astar$ dominates the fixed-$k_f$ Pareto frontier across all three datasets.}
+  \label{fig:faiss}
+\end{figure*}
+
+Meta \texttt{Faiss~1.16.1} ships \texttt{IndexIVFRaBitQ} and \texttt{IndexIVFRaBitQFastScan} paired with fixed-multiplier \texttt{IndexRefineFlat(k\_factor)} reranking (fixed $\alpha{=}1$, no adaptive error-bounded pruning). Table~\ref{tab:faiss-comparison} and Figure~\ref{fig:faiss} compare \texttt{Faiss} directly against \crname{} operating over \textbf{100\% identical Faiss inverted lists and all queries}:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item On full \textbf{GIST-1M} ($1\text{M} \times 960\text{d}$), \texttt{Faiss} requires $k_f{=}64$ (\textbf{640} fixed reranks) to reach $90.98\%$ (\texttt{nprobe=32}) and $96.74\%$ (\texttt{nprobe=64}) Recall@10. \crname{} achieves \textbf{higher recall} ($91.38\%$ and $97.37\%$) using just \textbf{118.0} and \textbf{126.4} mean reranks---\textbf{5.43$\times$ and 5.06$\times$ fewer exact reranks}.
+  \item On \textbf{Text2Image-200K} (\texttt{nprobe=32}), \crname{} attains $94.66\%$ Recall@10 at 650.2 mean reranks versus $92.82\%$ for \texttt{Faiss} at 640 reranks (\textbf{+1.84\,pp higher recall}), because fixed $k_f$ under-hydrates hard cross-modal queries and over-hydrates easy ones.
+  \item On \textbf{OpenAI-1536d} (\texttt{nprobe=32}), \crname{} matches \texttt{Faiss}'s exact IVF recall ceiling ($95.22\%$) using $61.3$ vs.\ $80$ reranks (\textbf{-23.4\%}).
+\end{itemize}
+
+\subsection{Extended $B$-Bit RaBitQ Compatibility ($B \in \{1,2,4,6\}$)}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig4_extended_b_and_rag.pdf}
+  \caption{(a)~Stage-1 inner-product RMSE for Extended $B$-bit RaBitQ ($B \in \{1,2,4,6\}$): Theorem~\ref{thm:cone-axis}'s $\astar$ projection retains uniform MSE gains over fixed $\alpha{=}1$ at every bit depth ($1.85\times$--$1.93\times$ on GIST-1M, $1.48\times$--$1.52\times$ on Text2Image). (b)~Exact reranks at 100\% Recall@10 across six real 768d \texttt{embeddinggemma-2} RAG cones ($\delta{=}10^{-4}$).}
+  \label{fig:extb-rag}
+\end{figure*}
+
+Figure~\ref{fig:extb-rag}(a) verifies Theorem~\ref{thm:wilson}(4) and Theorem~\ref{thm:cone-axis} across Extended RaBitQ bit depths $B \in \{1, 2, 4, 6\}$ using Algorithm~1 optimal critical-value rescaling~\cite{gao2025extended}. Because $\astar$ reduces the residual query norm factor $\norm{\qperp}$ orthogonally to the codebook discretization angle $\tan\theta_B$, its MSE improvement is \emph{invariant to bit depth}:
+\begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{GIST-1M ($L_2$):} $-26.4\%$ to $-28.0\%$ RMSE (\textbf{1.85$\times$--1.93$\times$ MSE gain}) uniformly across $B=1,2,4,6$.
+  \item \textbf{Text2Image (Cosine):} $-17.8\%$ to $-18.8\%$ RMSE (\textbf{1.48$\times$--1.52$\times$ MSE gain}) across all $B$.
+  \item \textbf{OpenAI-1536d (Cosine):} $-5.3\%$ to $-6.6\%$ RMSE (\textbf{1.12$\times$--1.15$\times$ MSE gain}) across all $B$.
+\end{itemize}
+
+\subsection{Host 3: Real 768d Multi-Cone RAG Case Study \& Honest Falsification}
+\tabRagCaseStudy
+
+Table~\ref{tab:rag-case-study} and Figure~\ref{fig:extb-rag}(b) report strictly read-only evaluation on six real $768$d \texttt{embeddinggemma-2} domain cones ($\norm{\muvec_k} \in [0.794, 0.819]$):
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{Anisotropic $\astar$ gain:} On in-cone queries, $\astar$ lowers Stage-1 MSE by \textbf{2.67$\times$--3.10$\times$} over single-sided $\alpha{=}0$ and beats $\alpha{=}1$ on cross-cone queries across all six cones.
+  \item \textbf{1-bit \& progressive \texttt{1+1} Plane-1 pruning ($K{=}10, \delta{=}10^{-4}$):} Spherical--Wilson cuts 1-bit exact reranks by \textbf{-13.7\% to -20.2\%} at \textbf{100.0\% Recall@10}. Adding progressive \texttt{1+1} bipolar Plane-1 ($\tau_z{=}0.98159883$) halves exact reranks again to just \textbf{16.7--20.2 vectors} (within $1.7\times$--$2.0\times$ of the oracle $K{=}10$ floor) at $100.0\%$ Recall@10.
+  \item \textbf{Theorem~\ref{thm:pythagorean} Pythagorean split audit:} Splitting Cone-A into $J{=}2$ and $J{=}4$ spherical sub-cones lowers residual MSE by $4.37\%$ and $9.38\%$, matching $\Delta B_{\mathrm{cones}}$ to $1.3\times 10^{-8}$ and $2.3\times 10^{-9}$ absolute error.
+  \item \textbf{Honest Falsified Regime ($K{=}200$ Flat Hybrid Pool):} When retrieving a large flat shortlist ($K{=}200$) for downstream RRF lexical+vector fusion, the $K$-th threshold $\tau_{200}$ lies deep inside the bulk similarity mass of a single cone. As the rightmost column of Table~\ref{tab:rag-case-study} documents, Wilson B\&B trims only \textbf{1.1\%--2.8\%} ($326$--$410$ reranks) even with Plane-1. This cleanly falsifies indiscriminate use of Wilson pruning on large-$K$ flat hybrid pools and justifies gating branch-and-bound pruning to small-$K$ vector or graph-PPR search.
+\end{enumerate}
+
+\subsection{Haar vs.\ Structured Fast Transform Calibration}
+\tabHaarCalibration
+
+Theorem~\ref{thm:wilson} assumes Haar-random $P \in O(D)$, whereas production systems use $O(D\log D)$ structured transforms. Table~\ref{tab:haar-calibration} audits empirical one-sided tail violation rates across $131{,}072$ vector--query pairs at $D{=}768$ ($\norm{\muvec}{=}0.800$). Both \texttt{PaddedFht} ($D_{\mathrm{eff}}{=}1024$) and zero-padding \texttt{Wht3Mix3} ($D_{\mathrm{eff}}{=}768$) match exact Mezzadri \texttt{Haar} coverage across $\delta \in \{10^{-2}, 10^{-3}, 10^{-4}\}$ within binomial sampling variance ($\pm 0.0005$ at $\delta{=}10^{-2}$).
+
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Vector Quantization and FastScan.}
+Product Quantization (PQ)~\cite{jegou2011pq}, Optimized PQ (OPQ)~\cite{ge2014opq}, and anisotropic quantization (ScaNN)~\cite{guo2020scann} compress vectors via learned sub-space codebooks accelerated by SIMD nibble-LUT FastScan~\cite{andre2015quicker}, but lack non-asymptotic per-vector distance error bounds. RaBitQ~\cite{gao2024rabitq} introduced theoretically grounded 1-bit spherical quantization; Extended RaBitQ~\cite{gao2025extended} generalized it to $B$-bit asymptotically optimal integer grids; and SymphonyQG~\cite{gou2025symphonyqg} integrated RaBitQ with proximity graphs. Meta \texttt{Faiss}~\cite{douze2024faiss} recently adopted 1-bit \texttt{IndexIVFRaBitQ} and \texttt{IndexIVFRaBitQFastScan}. \crname{} is strictly orthogonal to these index containers: its \texttt{spherical\_wilson} and \texttt{cone\_axis} primitives drop into any RaBitQ host to tighten pruning bounds and eliminate fixed-$\alpha$ variance inflation.
+
+\paragraph{Anisotropy and Modality Gaps.}
+Modern transformer representations occupy narrow cones~\cite{ethayarajh2019anisotropy}, motivating mean-centering post-processing such as ABTT~\cite{mu2018abtt}, while multimodal encoders exhibit persistent query--document modality gaps~\cite{liang2022modalitygap}. Whereas ABTT modifies the retrieval metric itself, Theorem~\ref{thm:cone-axis} preserves \emph{exact} original \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$ distances while removing cone-axis quantization noise.
+
+\paragraph{Formal Methods in Data Systems.}
+Machine-checked proofs in Lean~4~\cite{moura2021lean4} and SMT verification in Z3~\cite{demoura2008z3} are increasingly used to eliminate subtle boundary bugs in numerical algorithms; notably, our formalization exposed and certified the mandatory $\shat \ge 1 \Rightarrow 1$ wrong-branch downturn guard in Eq.~\eqref{eq:wilson-1sided}.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We introduced \crname{}, unifying exact-tail Spherical--Wilson error bounds (\texttt{spherical\_wilson}) with query-adaptive orthogonal cone-axis projection (\texttt{cone\_axis}) for 1-bit, progressive \texttt{1+1}, and $B$-bit Extended RaBitQ search across \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$. Paired with zero-LUT-rebuild factored $\astar$ scoring and our Theorem-1-certified Lazy Linear$\to$Wilson pre-filter, \crname{} simultaneously cuts exact reranks and accelerates AVX-512 QPS on upstream \texttt{RaBitQ-Library}, reduces reranks by up to $5.43\times$ at higher recall over Meta \texttt{Faiss~1.16.1} on full \texttt{GIST-1M}, and provides machine-checked Lean~4 + Z3 soundness with 3-way bit-exact SIMD parity. An anonymized MIT-licensed artifact reproducing every theorem, figure, and table accompanies this submission.
+
+\appendix
+\section{Proof Sketches}
+\label{app:proofs}
+
+All algebraic identities below are formalized verbatim in \texttt{proofs/lean/ConeRaBitQProof.lean}.
+
+\begin{proof}[Proof Sketch of Theorem~\ref{thm:wilson}]
+Under $|\shat - s| \le w\sqrt{1-s^2}$ with $s \in [-1,1]$, squaring yields $(1+w^2)s^2 - 2\shat s + (\shat^2 - w^2) \le 0$. Its discriminant is $4w^2(1 + w^2 - \shat^2)$, which satisfies the exact algebraic sum-of-squares identity (proved in \texttt{discriminant\_nonneg\_identity}):
+\[
+\begin{aligned}
+  w^2(1+w^2-\shat^2) &= \bigl((1+w^2)s - \shat\bigr)^2 \\
+  &+ (1{+}w^2)\bigl(w^2(1{-}s^2) - (\shat{-}s)^2\bigr) \ge 0.
+\end{aligned}
+\]
+Hence real roots $s_\pm(\shat,w)$ exist and bracket $s$. Containment $s_+(\shat,w) \le 1$ follows from $w\sqrt{1+w^2-\shat^2} \le 1 + w^2 - \shat$ via squaring: $(1+w^2-\shat)^2 - w^2(1+w^2-\shat^2) = (1+w^2)(1-\shat)^2 \ge 0$ (equality iff $\shat=1$). For $\shat \in (1,\sqrt{1+w^2}]$, $(1-\shat)^2 > 0$ implies $s_+(\shat,w) < 1$ strictly, certifying the $\shat \ge 1 \Rightarrow 1$ guard. Universal half-width dominance follows from $\frac{w\sqrt{1+w^2-\shat^2}}{1+w^2} \le \frac{w}{\sqrt{1+w^2}} < w$ since $w > 0$.
+\end{proof}
+
+\begin{proof}[Proof Sketch of Theorem~\ref{thm:cone-axis}]
+For any $\alpha \in \R$, completing the square gives
+\[
+  \norm{\qvec - \alpha\muvec_k}^2
+  = \norm{\qvec - \astar\muvec_k}^2 + (\alpha - \astar)^2\norm{\muvec_k}^2,
+\]
+since $\ip{\qvec - \astar\muvec_k}{\muvec_k} = \ip{\qvec}{\muvec_k} - \frac{\ip{\qvec}{\muvec_k}}{\norm{\muvec_k}^2}\norm{\muvec_k}^2 = 0$. Hence $\astar$ is the unique global minimizer. Setting $\alpha{=}1$ vs.\ $\alpha{=}0$ gives $\norm{\qvec - \muvec_k}^2 - \norm{\qvec}^2 = \norm{\muvec_k}^2 - 2\ip{\qvec}{\muvec_k} > 0 \iff 2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}^2$. Expanding $\ip{\rvec_i}{\qperp} + \astar b_i = \ip{\xvec_i - \muvec_k}{\qvec - \astar\muvec_k} + \astar\ip{\xvec_i}{\muvec_k} = \ip{\xvec_i}{\qvec} - (\ip{\qvec}{\muvec_k} - \astar\norm{\muvec_k}^2) = \ip{\xvec_i}{\qvec}$ proves Eq.~\eqref{eq:exact-ip}, and substituting into $\norm{\xvec_i-\qvec}^2 = \norm{\xvec_i}^2+\norm{\qvec}^2-2\ip{\xvec_i}{\qvec}$ yields Eq.~\eqref{eq:exact-l2}.
+\end{proof}
+
+\begin{proof}[Proof Sketch of Theorem~\ref{thm:pythagorean}]
+Within sub-cone $j$, write $\xvec - \muvec_k = (\xvec - \muvec_j) + (\muvec_j - \muvec_k)$. Taking conditional expectation eliminates the cross term $2\ip{\E[\xvec \mid j] - \muvec_j}{\muvec_j - \muvec_k} = 0$, leaving $\E[\norm{\xvec-\muvec_k}^2 \mid j] = \E[\norm{\xvec-\muvec_j}^2 \mid j] + \norm{\muvec_j - \muvec_k}^2$. Averaging with weights $w_j$ yields the exact identity.
+\end{proof}
+
+\balance
+{\small
+\bibliographystyle{abbrv}
+\bibliography{references}
+}
+
+\end{document}

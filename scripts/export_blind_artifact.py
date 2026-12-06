@@ -39,6 +39,7 @@ EXCLUDED_DIRS = frozenset(
 
 TEXT_SUFFIXES = frozenset(
     {
+        ".bib",
         ".c",
         ".cc",
         ".cmake",

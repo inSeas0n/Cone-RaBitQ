@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <fstream>
 #include <iomanip>
@@ -137,12 +139,25 @@ int main(int argc, char** argv) {
                     delta != deltas.front()) {
                     continue;
                 }
-                // Warmup pass (small) before timed pass
+                // Warmup pass before median-of-3 timed passes to eliminate OS scheduler jitter.
                 (void)adapter.evaluate(
-                    queries.data(), std::min<std::size_t>(n_queries, 16u),
+                    queries.data(), std::min<std::size_t>(n_queries, 32u),
                     gt.data(), gt_k, top_k, nprobe, mode, delta, false, false);
-                const auto m = adapter.evaluate(
+                auto m = adapter.evaluate(
                     queries.data(), n_queries, gt.data(), gt_k, top_k, nprobe, mode, delta, diag, false);
+                const auto r1 = adapter.evaluate(
+                    queries.data(), n_queries, gt.data(), gt_k, top_k, nprobe, mode, delta, false, false);
+                const auto r2 = adapter.evaluate(
+                    queries.data(), n_queries, gt.data(), gt_k, top_k, nprobe, mode, delta, false, false);
+                std::array<double, 3> qps_arr = {m.qps, r1.qps, r2.qps};
+                std::array<double, 3> p50_arr = {m.p50_ms, r1.p50_ms, r2.p50_ms};
+                std::array<double, 3> p99_arr = {m.p99_ms, r1.p99_ms, r2.p99_ms};
+                std::sort(qps_arr.begin(), qps_arr.end());
+                std::sort(p50_arr.begin(), p50_arr.end());
+                std::sort(p99_arr.begin(), p99_arr.end());
+                m.qps = qps_arr[1];
+                m.p50_ms = p50_arr[1];
+                m.p99_ms = p99_arr[1];
                 if (!first) std::cout << ",\n";
                 first = false;
                 std::cout << "    {"
