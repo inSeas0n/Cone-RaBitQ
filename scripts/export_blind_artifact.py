@@ -79,6 +79,8 @@ def _iter_repo_files(root: Path) -> list[Path]:
         base = Path(dirpath)
         for name in sorted(filenames):
             p = base / name
+            if name.endswith(".local.tex"):
+                continue
             if p.suffix.lower() in {".exe", ".pyd", ".so", ".dylib", ".obj", ".pdb", ".zip"}:
                 continue
             files.append(p)

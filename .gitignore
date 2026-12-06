@@ -27,7 +27,7 @@ blind_dist/
 .DS_Store
 Thumbs.db
 
-# LaTeX build intermediates
+# LaTeX build intermediates & local non-blind author overrides
 paper/*.aux
 paper/*.bbl
 paper/*.blg
@@ -37,3 +37,4 @@ paper/*.log
 paper/*.out
 paper/*.synctex.gz
 paper/*.toc
+paper/*.local.tex

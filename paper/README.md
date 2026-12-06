@@ -8,8 +8,10 @@ Double-blind camera-ready LaTeX manuscript, reproducible figure/table pipeline, 
 # 1. Regenerate all 4 vector PDF figures & paper/tables/results_tables.tex from out/*.json
 uv run --with matplotlib --no-sync python paper/generate_artifacts.py
 
-# 2. Compile main.tex -> main.pdf (Tectonic or standard pdflatex + bibtex)
+# 2. Compile double-blind submission PDF -> out/main.pdf (default anonymous mode)
 tectonic -X compile paper/main.tex --outdir out
+# Or compile named arXiv / camera-ready PDF using gitignored paper/author_info.local.tex:
+# tectonic -X compile paper/main_arxiv.local.tex --outdir out
 # Or using standard TeX Live / MiKTeX:
 # (cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main)
 ```
