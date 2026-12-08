@@ -1,5 +1,8 @@
 # Cone-RaBitQ
 
+[![Verify C++20, Python, WASM & Formal Proofs](https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/verify.yml/badge.svg)](https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/verify.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 > **Cone-axis $\alpha^*$ projection and exact Spherical–Wilson error bounds for anisotropic and multi-cone RaBitQ vector search.**
 
 `Cone-RaBitQ` is a lightweight, host-agnostic library of drop-in quantization, estimation, and pruning primitives for RaBitQ and Extended RaBitQ across **Cosine**, **Inner Product (MIPS)**, and general unnormalized **$L_2$** search. It exposes composable mechanism-first primitives without imposing a storage engine or index container, plugging cleanly into `RaBitQ-Library`, `Faiss`, and multi-cone RAG runtimes.

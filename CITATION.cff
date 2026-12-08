@@ -6,8 +6,9 @@ authors:
   - family-names: "Endres"
     given-names: "Jordan D."
     email: "jdendres93@gmail.com"
+    website: "https://jordanendres.com"
 version: "1.0.0"
-date-released: "2026-12-20"
+date-released: "2026-12-08"
 license: MIT
 repository-code: "https://github.com/inSeas0n/Cone-RaBitQ"
 url: "https://github.com/inSeas0n/Cone-RaBitQ"

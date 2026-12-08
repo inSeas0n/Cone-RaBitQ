@@ -1,0 +1,37 @@
+{
+  "title": "Cone-RaBitQ: Cone-Axis alpha* Projection and Exact Spherical-Wilson Error Bounds for Anisotropic and Multi-Cone Vector Search",
+  "description": "Header-only C++20 AVX-512/AVX2 library, nanobind Python package, standalone JS/WASM SIMD128 runtime, RaBitQ-Library and Meta Faiss adapters, standalone Technical Report (paper/main.tex), and machine-checked Lean 4.36.0 + Z3 QF_NRA + SymPy/SciPy formal certificates for Cone-RaBitQ vector quantization and pruning.",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Endres, Jordan D."
+    }
+  ],
+  "keywords": [
+    "vector search",
+    "approximate nearest neighbors",
+    "RaBitQ",
+    "quantization",
+    "SIMD",
+    "AVX-512",
+    "WebAssembly SIMD128",
+    "Faiss",
+    "Lean 4",
+    "Z3",
+    "formal verification"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://jordanendres.com/cone-rabitq",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/inSeas0n/Cone-RaBitQ",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}
