@@ -1,5 +1,6 @@
 # Cone-RaBitQ
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24975818.svg)](https://doi.org/10.5281/zenodo.24975818)
 [![Verify C++20, Python, WASM & Formal Proofs](https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/verify.yml/badge.svg)](https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/verify.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
