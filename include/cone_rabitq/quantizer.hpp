@@ -1,16 +1,23 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <queue>
 #include <span>
 #include <stdexcept>
 #include <vector>
 
+#if defined(__AVX2__) || defined(__AVX512F__)
+#include <immintrin.h>
+#endif
+
 #include "cone_rabitq/core.hpp"
 #include "cone_rabitq/rotator.hpp"
+#include "cone_rabitq/spherescan_codebooks.hpp"
 #include "cone_rabitq/spherical_wilson.hpp"
 
 namespace cone_rabitq {
@@ -379,6 +386,146 @@ inline void compute_residual(
     }
     const double v_dot_q = 2.0 * u_dot_q - shift * sum_q;
     return static_cast<double>(enc.scale_b) * v_dot_q;
+}
+
+/// Metadata & packed 1-byte/subspace codes produced by SphereScan antipodal quantization
+/// (e.g., SphereScan-16D at 0.500 bpd or SphereScan-8D-Lloyd/Remez at 1.000 bpd).
+struct EncodedSphereScan {
+    std::vector<std::uint8_t> codes; ///< Length = ceil(padded_dims / block_dims); bits [6:0] = line id, bit 7 = sign.
+    std::size_t block_dims = 8;      ///< Subspace dimension d (8 or 16).
+    float scale = 0.0f;              ///< Unbiased rescaling factor ||r||^2 / sum_g |<c_{k_g}, r'_g>|.
+    float bias = 0.0f;               ///< <x, mu> for alpha* cone-axis projection.
+    float c_est_raw = 0.0f;          ///< Optional precomputed scale * <q_bar_raw, mu'> for zero-LUT-rebuild alpha*.
+    float res_norm = 0.0f;           ///< ||x - mu||.
+    float x_norm_sq = 0.0f;          ///< ||x||^2.
+    float alignment_c = 0.0f;        ///< c_s = <o_bar, o> in [0, 1].
+    float tan_theta = 100.0f;        ///< tan(theta_s) = sqrt(1 - c_s^2) / c_s (plugs into Theorem 1 Wilson bound).
+};
+
+/// Encode an ALREADY-ROTATED residual vector `r_rot` (length `d_eff`) into SphereScan codes.
+/// Supports optional pre-rotated centroid `mu_rot` (for Theorem 2 zero-LUT-rebuild factored alpha*).
+[[nodiscard]] inline EncodedSphereScan encode_spherescan_rotated(
+    std::span<const float> r_rot,
+    double x_norm_sq,
+    double bias,
+    double res_norm,
+    const SphereScanCodebookView& cb,
+    std::span<const float> mu_rot = {}) {
+    if (cb.block_dims == 0 || cb.num_lines == 0 || cb.num_lines > 128u || cb.lines_soa == nullptr) {
+        throw std::invalid_argument("Invalid SphereScanCodebookView.");
+    }
+    const std::size_t d_eff = r_rot.size();
+    const std::size_t L = (d_eff == 0u) ? 0u : ((d_eff - 1u) / cb.block_dims + 1u);
+    EncodedSphereScan out{};
+    out.codes.assign(L, 0u);
+    out.block_dims = cb.block_dims;
+    out.bias = static_cast<float>(bias);
+    out.x_norm_sq = static_cast<float>(x_norm_sq);
+    out.res_norm = static_cast<float>(res_norm);
+    if (!(res_norm > 0.0) || !std::isfinite(res_norm) || L == 0) {
+        return out;
+    }
+
+    const bool has_mu_rot = mu_rot.size() >= d_eff;
+    alignas(64) float dots[128];
+    constexpr std::size_t kStackPadDims = 64u;
+    alignas(64) float pad_stack[kStackPadDims];
+    std::vector<float> pad_heap;
+    double sum_abs_dot = 0.0;
+    double qbar_dot_mu = 0.0;
+
+    for (std::size_t g = 0; g < L; ++g) {
+        const std::size_t off = g * cb.block_dims;
+        const float* rg = nullptr;
+        if (cb.block_dims <= d_eff - off) {
+            rg = r_rot.data() + off;
+        } else {
+            const std::size_t rem = d_eff - off;
+            float* pad_ptr = pad_stack;
+            if (cb.block_dims > kStackPadDims) {
+                pad_heap.resize(cb.block_dims);
+                pad_ptr = pad_heap.data();
+            }
+            std::fill_n(pad_ptr, cb.block_dims, 0.0f);
+            std::copy_n(r_rot.data() + off, rem, pad_ptr);
+            rg = pad_ptr;
+        }
+
+        float scale_dot = 1.0f;
+        if (cb.use_kerdock_nr16_fwht && cb.block_dims == 16u && cb.num_lines == 128u) {
+            detail::kerdock_nr16_dots_x4(rg, dots);
+            scale_dot = 0.25f;
+        } else {
+            detail::spherescan_subspace_dots(rg, cb, dots);
+        }
+
+        std::size_t best_k = 0;
+        float best_abs = -1.0f;
+        std::uint8_t best_sgn = 0u;
+        for (std::size_t k = 0; k < cb.num_lines; ++k) {
+            const float dv = dots[k];
+            const float ad = std::abs(dv);
+            if (ad > best_abs) {
+                best_abs = ad;
+                best_k = k;
+                best_sgn = (dv < 0.0f) ? 1u : 0u;
+            }
+        }
+        out.codes[g] = static_cast<std::uint8_t>((best_sgn << 7) | (best_k & 0x7Fu));
+        sum_abs_dot += static_cast<double>(best_abs) * static_cast<double>(scale_dot);
+
+        if (has_mu_rot) {
+            double c_dot_m = 0.0;
+            const std::size_t lim = std::min(cb.block_dims, d_eff - off);
+            for (std::size_t c = 0; c < lim; ++c) {
+                c_dot_m += static_cast<double>(cb.lines_soa[c * cb.num_lines + best_k]) *
+                           static_cast<double>(mu_rot[off + c]);
+            }
+            qbar_dot_mu += (best_sgn ? -c_dot_m : c_dot_m);
+        }
+    }
+
+    const double sqrt_L = std::sqrt(static_cast<double>(L));
+    const double c_s = sum_abs_dot > 0.0 ? std::min(1.0, sum_abs_dot / (sqrt_L * res_norm)) : 0.0;
+    const double sc = sum_abs_dot > 0.0 ? ((res_norm * res_norm) / sum_abs_dot) : 0.0;
+    out.alignment_c = static_cast<float>(c_s);
+    out.scale = static_cast<float>(sc);
+    out.c_est_raw = static_cast<float>(sc * qbar_dot_mu);
+    out.tan_theta = static_cast<float>(compute_tan_from_alignment(c_s));
+    return out;
+}
+
+/// Encode a single data vector `x` (centered around optional `mean_vec`) into SphereScan codes
+/// using any `Cone-RaBitQ` orthogonal `Rotator` and `SphereScanCodebookView` (or preset).
+[[nodiscard]] inline EncodedSphereScan encode_spherescan(
+    std::span<const float> x,
+    std::span<const float> mean_vec,
+    const Rotator& rotator,
+    const SphereScanCodebookView& cb,
+    std::span<const float> mu_rot = {}) {
+    if (x.size() < rotator.dims()) {
+        throw std::invalid_argument("Input vector shorter than rotator.dims().");
+    }
+    std::vector<float> res;
+    double x_sq = 0.0;
+    double bias = 0.0;
+    compute_residual(x.subspan(0, rotator.dims()), mean_vec, res, x_sq, bias);
+    const double res_sq = norm_sq_f64(res);
+    const double res_norm = (res_sq > 0.0 && std::isfinite(res_sq)) ? std::sqrt(res_sq) : 0.0;
+    std::vector<float> r_rot(rotator.padded_dims(), 0.0f);
+    if (res_norm > 0.0) {
+        rotator.rotate_f32(res, r_rot);
+    }
+    return encode_spherescan_rotated(r_rot, x_sq, bias, res_norm, cb, mu_rot);
+}
+
+[[nodiscard]] inline EncodedSphereScan encode_spherescan(
+    std::span<const float> x,
+    std::span<const float> mean_vec,
+    const Rotator& rotator,
+    SphereScanPreset preset,
+    std::span<const float> mu_rot = {}) {
+    return encode_spherescan(x, mean_vec, rotator, get_spherescan_codebook(preset), mu_rot);
 }
 
 } // namespace cone_rabitq

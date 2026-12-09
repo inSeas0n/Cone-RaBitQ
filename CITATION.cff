@@ -1,31 +1,34 @@
 cff-version: 1.2.0
-message: "If you use Cone-RaBitQ in your research or software, please cite it as below."
-title: "Cone-RaBitQ: Cone-Axis alpha* Projection and Exact Spherical-Wilson Error Bounds for Anisotropic and Multi-Cone Vector Search"
+message: "If you use Cone-RaBitQ or SphereScan in your research or software, please cite it as below."
+title: "Cone-RaBitQ v2.0.0: Cone-Axis alpha* Projection, Exact Spherical-Wilson Error Bounds, SphereScan Antipodal Codebooks, and Asymmetric Order-Lattice Certificates"
 type: software
 authors:
   - family-names: "Endres"
     given-names: "Jordan D."
     email: "jdendres93@gmail.com"
     website: "https://jordanendres.com"
-version: "1.0.0"
-date-released: "2026-12-08"
-doi: "10.5281/zenodo.24975818"
+version: "2.0.0"
+date-released: "2026-12-09"
+doi: "10.5281/zenodo.24975817"
 identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24975817"
+    description: "Zenodo concept DOI representing all versions (latest release)"
   - type: doi
     value: "10.5281/zenodo.24975818"
     description: "Zenodo archival DOI for v1.0.0"
-  - type: doi
-    value: "10.5281/zenodo.24975817"
-    description: "Zenodo concept DOI representing all versions"
 license: MIT
 repository-code: "https://github.com/inSeas0n/Cone-RaBitQ"
-url: "https://github.com/inSeas0n/Cone-RaBitQ"
+url: "https://jordanendres.com/cone-rabitq"
 keywords:
   - vector-search
   - quantization
   - rabitq
+  - spherescan
   - approximate-nearest-neighbors
   - simd
   - avx512
   - faiss
+  - webassembly
   - lean4
+  - formal-verification

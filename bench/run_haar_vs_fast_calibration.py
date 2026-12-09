@@ -1,4 +1,4 @@
-"""Haar O(D) vs. Structured Fast Transforms (PaddedFHT, WHT3+Mix3) empirical coverage audit.
+"""Haar O(D) vs. Structured Fast Transforms (PaddedFHT, WHT3+Mix3, KroneckerHadamard) empirical coverage audit.
 
 Theorem 1's exact Beta spherical tail assumes Haar-random orthogonal P in O(D).
 This script audits empirical one-sided coverage and bound tightness when replacing
@@ -109,23 +109,33 @@ def audit_rotator_coverage(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Haar vs FHT vs WHT3+Mix3 coverage audit")
+    parser = argparse.ArgumentParser(description="Haar vs FHT vs WHT3+Mix3 vs KroneckerHadamard coverage audit")
     parser.add_argument("--dims", type=int, default=768)
     parser.add_argument("--n", type=int, default=2048)
     parser.add_argument("--nq", type=int, default=64)
     parser.add_argument("--cone-strength", type=float, default=0.80)
+    parser.add_argument("--mrl-prefix", type=int, default=0, help="Optional zero-padded MRL active prefix dims")
     parser.add_argument("--deltas", default="0.01,0.001,0.0001")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
+    if args.dims < 4:
+        parser.error(f"--dims must be >= 4, got {args.dims}")
+    if args.n <= 0 or args.nq <= 0:
+        parser.error(f"--n and --nq must be > 0, got n={args.n}, nq={args.nq}")
+    if args.mrl_prefix < 0 or args.mrl_prefix > args.dims:
+        parser.error(f"--mrl-prefix must be in [0, {args.dims}], got {args.mrl_prefix}")
 
     rng = np.random.default_rng(20261206)
-    axis = rng.normal(size=args.dims)
+    active_dims = args.mrl_prefix if 0 < args.mrl_prefix < args.dims else args.dims
+    axis = rng.normal(size=active_dims)
     axis /= np.linalg.norm(axis)
-    noise = rng.normal(size=(args.n + args.nq, args.dims))
+    noise = rng.normal(size=(args.n + args.nq, active_dims))
     noise /= np.linalg.norm(noise, axis=1, keepdims=True)
     c = args.cone_strength
-    all_vecs = c * axis[None, :] + float(np.sqrt(max(0.0, 1.0 - c * c))) * noise
-    all_vecs /= np.linalg.norm(all_vecs, axis=1, keepdims=True)
+    active_vecs = c * axis[None, :] + float(np.sqrt(max(0.0, 1.0 - c * c))) * noise
+    active_vecs /= np.linalg.norm(active_vecs, axis=1, keepdims=True)
+    all_vecs = np.zeros((args.n + args.nq, args.dims), dtype=np.float64)
+    all_vecs[:, :active_dims] = active_vecs
     all_f32 = np.ascontiguousarray(all_vecs, dtype=np.float32)
 
     db = all_f32[: args.n]
@@ -133,7 +143,11 @@ def main(argv: list[str] | None = None) -> int:
     mu = np.ascontiguousarray(db.mean(axis=0), dtype=np.float32)
     deltas = [float(x) for x in args.deltas.split(",") if x]
 
-    kinds = [cone_rabitq.RotatorKind.Haar, cone_rabitq.RotatorKind.PaddedFht]
+    kinds = [
+        cone_rabitq.RotatorKind.Haar,
+        cone_rabitq.RotatorKind.PaddedFht,
+        cone_rabitq.RotatorKind.KroneckerHadamard,
+    ]
     if args.dims >= 6 and args.dims % 3 == 0 and (args.dims // 3) & ((args.dims // 3) - 1) == 0:
         kinds.append(cone_rabitq.RotatorKind.Wht3Mix3)
 
@@ -143,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
 
     payload = {
         "dims": args.dims,
+        "mrl_prefix": args.mrl_prefix,
         "n_db": args.n,
         "n_queries": args.nq,
         "cone_strength": args.cone_strength,

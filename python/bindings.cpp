@@ -24,6 +24,7 @@ using F32Arr1D = nb::ndarray<const float, nb::ndim<1>, nb::c_contig, nb::device:
 using F32Arr2D = nb::ndarray<const float, nb::ndim<2>, nb::c_contig, nb::device::cpu>;
 using F64Arr1D = nb::ndarray<const double, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
 using U8Arr1D = nb::ndarray<const std::uint8_t, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
+using I8Arr1D = nb::ndarray<const std::int8_t, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
 using I32Arr1D = nb::ndarray<const std::int32_t, nb::ndim<1>, nb::c_contig, nb::device::cpu>;
 
 template <typename T>
@@ -111,6 +112,9 @@ nb::dict py_encode_1bit_batch(
     std::vector<float> scales2;
     std::vector<float> tan2;
     if (bit_plane2) {
+        if (num_groups % 2u != 0u) {
+            throw std::invalid_argument("encode_1plus1 requires padded_dims to be a multiple of 8.");
+        }
         plane1.assign(n * (num_groups / 2u), 0u);
         scales2.assign(padded_n, 0.0f);
         tan2.assign(padded_n, 100.0f);
@@ -277,6 +281,199 @@ nb::ndarray<nb::numpy, float, nb::ndim<1>> py_score_plane1_candidates(
     return vec_to_numpy_1d(std::move(out));
 }
 
+nb::dict py_spherescan_preset_info(SphereScanPreset preset) {
+    const auto cb = get_spherescan_codebook(preset);
+    nb::dict out;
+    out["name"] = std::string(cb.name);
+    out["block_dims"] = cb.block_dims;
+    out["num_lines"] = cb.num_lines;
+    out["bits_per_dim"] = std::log2(static_cast<double>(2u * cb.num_lines)) / static_cast<double>(cb.block_dims);
+    out["use_kerdock_nr16_fwht"] = cb.use_kerdock_nr16_fwht;
+    return out;
+}
+
+nb::dict py_encode_spherescan_batch(
+    F32Arr2D vectors,
+    F32Arr1D mean_vec,
+    const Rotator& rotator,
+    SphereScanPreset preset,
+    bool pack_block32) {
+    const std::size_t n = vectors.shape(0);
+    const std::size_t dims = vectors.shape(1);
+    if (dims != rotator.dims()) {
+        throw std::invalid_argument("vectors.shape[1] must match rotator.dims().");
+    }
+    const auto cb = get_spherescan_codebook(preset);
+    const std::size_t d_eff = rotator.padded_dims();
+    const std::size_t num_subspaces = (d_eff + cb.block_dims - 1u) / cb.block_dims;
+    const std::size_t blk_sz = pack_block32 ? kSphereScanBlockSize32 : kSphereScanBlockSize;
+    const std::size_t num_blocks = (n + blk_sz - 1u) / blk_sz;
+    const std::size_t padded_n = num_blocks * blk_sz;
+
+    std::span<const float> mean_span(mean_vec.data(), mean_vec.shape(0));
+    std::vector<float> mu_rot;
+    if (mean_span.size() >= dims) {
+        mu_rot = rotator.rotate(mean_span.subspan(0, dims));
+    }
+
+    std::vector<std::uint8_t> blocks(num_blocks * num_subspaces * blk_sz, 0u);
+    std::vector<float> scales(padded_n, 0.0f);
+    std::vector<float> biases(padded_n, 0.0f);
+    std::vector<float> c_est_raw(padded_n, 0.0f);
+    std::vector<float> res_norms(padded_n, 0.0f);
+    std::vector<float> x_norm_sqs(padded_n, 0.0f);
+    std::vector<float> alignments(padded_n, 0.0f);
+    std::vector<float> tan_theta(padded_n, 100.0f);
+
+    std::vector<float> res;
+    std::vector<float> r_rot(d_eff, 0.0f);
+    for (std::size_t i = 0; i < n; ++i) {
+        std::span<const float> row(vectors.data() + i * dims, dims);
+        double x_sq = 0.0;
+        double bias = 0.0;
+        compute_residual(row, mean_span, res, x_sq, bias);
+        const double r_sq = norm_sq_f64(res);
+        const double r_norm = (r_sq > 0.0 && std::isfinite(r_sq)) ? std::sqrt(r_sq) : 0.0;
+        if (r_norm > 0.0) {
+            rotator.rotate_f32(res, r_rot);
+        } else {
+            std::fill(r_rot.begin(), r_rot.end(), 0.0f);
+        }
+        const auto enc = encode_spherescan_rotated(r_rot, x_sq, bias, r_norm, cb, mu_rot);
+        if (pack_block32) {
+            pack_spherescan_codes_into_block32(enc.codes, i, num_subspaces, blocks);
+        } else {
+            pack_spherescan_codes_into_block64(enc.codes, i, num_subspaces, blocks);
+        }
+        scales[i] = enc.scale;
+        biases[i] = enc.bias;
+        c_est_raw[i] = enc.c_est_raw;
+        res_norms[i] = enc.res_norm;
+        x_norm_sqs[i] = enc.x_norm_sq;
+        alignments[i] = enc.alignment_c;
+        tan_theta[i] = enc.tan_theta;
+    }
+
+    nb::dict out;
+    out["count"] = n;
+    out["padded_count"] = padded_n;
+    out["num_blocks"] = num_blocks;
+    out["num_subspaces"] = num_subspaces;
+    out["block_dims"] = cb.block_dims;
+    out["num_lines"] = cb.num_lines;
+    out["block_size"] = blk_sz;
+    out["padded_dims"] = d_eff;
+    out["blocks"] = vec_to_numpy_1d(std::move(blocks));
+    out["scales"] = vec_to_numpy_1d(std::move(scales));
+    out["biases"] = vec_to_numpy_1d(std::move(biases));
+    out["c_est_raw"] = vec_to_numpy_1d(std::move(c_est_raw));
+    out["res_norms"] = vec_to_numpy_1d(std::move(res_norms));
+    out["x_norm_sqs"] = vec_to_numpy_1d(std::move(x_norm_sqs));
+    out["alignments"] = vec_to_numpy_1d(std::move(alignments));
+    out["tan_theta"] = vec_to_numpy_1d(std::move(tan_theta));
+    return out;
+}
+
+nb::dict py_build_spherescan_lut_f32(
+    F32Arr1D q_rot,
+    SphereScanPreset preset,
+    SphereScanLutPrecision precision) {
+    const auto cb = get_spherescan_codebook(preset);
+    const std::size_t n = q_rot.shape(0);
+    const std::size_t L = (n + cb.block_dims - 1u) / cb.block_dims;
+    std::vector<std::int8_t> lut(L * 128u, 0);
+    const auto meta = build_spherescan_lut(std::span<const float>(q_rot.data(), n), cb, lut, precision);
+    nb::dict out;
+    out["lut"] = vec_to_numpy_1d(std::move(lut));
+    out["delta"] = meta.delta;
+    out["eta_lut_max"] = meta.eta_lut_max;
+    out["num_subspaces"] = meta.num_subspaces;
+    out["num_lines"] = meta.num_lines;
+    out["max_q"] = meta.max_q;
+    out["is_zero"] = meta.is_zero;
+    return out;
+}
+
+nb::dict py_build_spherescan_lut_f64(
+    F64Arr1D q_rot,
+    SphereScanPreset preset,
+    SphereScanLutPrecision precision) {
+    const auto cb = get_spherescan_codebook(preset);
+    const std::size_t n = q_rot.shape(0);
+    const std::size_t L = (n + cb.block_dims - 1u) / cb.block_dims;
+    std::vector<std::int8_t> lut(L * 128u, 0);
+    const auto meta = build_spherescan_lut(std::span<const double>(q_rot.data(), n), cb, lut, precision);
+    nb::dict out;
+    out["lut"] = vec_to_numpy_1d(std::move(lut));
+    out["delta"] = meta.delta;
+    out["eta_lut_max"] = meta.eta_lut_max;
+    out["num_subspaces"] = meta.num_subspaces;
+    out["num_lines"] = meta.num_lines;
+    out["max_q"] = meta.max_q;
+    out["is_zero"] = meta.is_zero;
+    return out;
+}
+
+nb::ndarray<nb::numpy, float, nb::ndim<1>> py_score_spherescan_blocks_impl(
+    std::size_t num_blocks,
+    std::size_t num_subspaces,
+    U8Arr1D blocks,
+    I8Arr1D lut,
+    F32Arr1D scales,
+    F32Arr1D biases,
+    float delta,
+    float query_bias,
+    float bias_scale,
+    std::size_t num_lines,
+    std::uint8_t max_q,
+    bool force_scalar) {
+    const std::size_t padded_n = num_blocks * kSphereScanBlockSize;
+    if (blocks.shape(0) < num_blocks * num_subspaces * kSphereScanBlockSize) {
+        throw std::invalid_argument("SphereScan blocks buffer too small.");
+    }
+    if (lut.shape(0) < num_subspaces * 128u) {
+        throw std::invalid_argument("SphereScan lut buffer too small.");
+    }
+    if (scales.shape(0) < padded_n || biases.shape(0) < padded_n) {
+        throw std::invalid_argument("SphereScan scales/biases buffer too small.");
+    }
+    std::vector<float> out(padded_n, 0.0f);
+    if (force_scalar) {
+        score_spherescan_blocks_scalar(
+            num_blocks, num_subspaces, blocks.data(), lut.data(),
+            scales.data(), biases.data(), out.data(),
+            delta, query_bias, bias_scale);
+    } else {
+        score_spherescan_blocks(
+            num_blocks, num_subspaces, blocks.data(), lut.data(),
+            scales.data(), biases.data(), out.data(),
+            delta, query_bias, bias_scale, num_lines, max_q);
+    }
+    return vec_to_numpy_1d(std::move(out));
+}
+
+nb::ndarray<nb::numpy, std::int32_t, nb::ndim<1>> py_score_spherescan_block32_raw_impl(
+    U8Arr1D block_codes,
+    I8Arr1D lut,
+    std::size_t num_subspaces,
+    std::size_t num_lines,
+    std::uint8_t max_q,
+    bool force_scalar) {
+    if (block_codes.shape(0) < num_subspaces * kSphereScanBlockSize32) {
+        throw std::invalid_argument("SphereScan block32 buffer too small.");
+    }
+    if (lut.shape(0) < num_subspaces * 128u) {
+        throw std::invalid_argument("SphereScan lut buffer too small.");
+    }
+    std::vector<std::int32_t> out(kSphereScanBlockSize32, 0);
+    if (force_scalar) {
+        score_spherescan_block32_raw_scalar(block_codes.data(), lut.data(), num_subspaces, out.data());
+    } else {
+        score_spherescan_block32_raw(block_codes.data(), lut.data(), num_subspaces, out.data(), num_lines, max_q);
+    }
+    return vec_to_numpy_1d(std::move(out));
+}
+
 } // namespace
 
 NB_MODULE(_cone_rabitq_ext, m) {
@@ -284,6 +481,8 @@ NB_MODULE(_cone_rabitq_ext, m) {
 
     m.attr("DEFAULT_ROT_SEED") = kDefaultRotSeed;
     m.attr("BLOCK_SIZE") = kBlockSize;
+    m.attr("SPHERESCAN_BLOCK_SIZE") = kSphereScanBlockSize;
+    m.attr("SPHERESCAN_BLOCK_SIZE32") = kSphereScanBlockSize32;
     m.attr("GROUP_DIMS") = kGroupDims;
     m.attr("PLANE1_TAU_Z") = kPlane1TauZ;
     m.attr("WILSON_U_768_1E3") = kWilsonU768_1e3;
@@ -299,7 +498,26 @@ NB_MODULE(_cone_rabitq_ext, m) {
     nb::enum_<RotatorKind>(m, "RotatorKind")
         .value("Haar", RotatorKind::Haar)
         .value("PaddedFht", RotatorKind::PaddedFht)
-        .value("Wht3Mix3", RotatorKind::Wht3Mix3);
+        .value("Wht3Mix3", RotatorKind::Wht3Mix3)
+        .value("KroneckerHadamard", RotatorKind::KroneckerHadamard);
+
+    nb::enum_<SphereScanPreset>(m, "SphereScanPreset")
+        .value("D16_NR16", SphereScanPreset::D16_NR16)
+        .value("D16_NRLp", SphereScanPreset::D16_NRLp)
+        .value("D16_Remez", SphereScanPreset::D16_Remez)
+        .value("D8_Lloyd", SphereScanPreset::D8_Lloyd)
+        .value("D8_Remez", SphereScanPreset::D8_Remez)
+        .value("D12_Lloyd", SphereScanPreset::D12_Lloyd)
+        .value("D24_Lloyd", SphereScanPreset::D24_Lloyd);
+
+    nb::enum_<SphereScanLutPrecision>(m, "SphereScanLutPrecision")
+        .value("Signed7Bit", SphereScanLutPrecision::Signed7Bit)
+        .value("Signed8Bit", SphereScanLutPrecision::Signed8Bit);
+
+    m.def("is_wht3_mix3_dim", &is_wht3_mix3_dim, nb::arg("dims"));
+    m.def("is_kronecker_hadamard_dim", &is_kronecker_hadamard_dim, nb::arg("dims"));
+    m.def("is_exact_flat_hadamard_dim", &is_exact_flat_hadamard_dim, nb::arg("dims"));
+    m.def("next_kronecker_hadamard_dim", &next_kronecker_hadamard_dim, nb::arg("dims"));
 
     // Spherical-Wilson primitives
     m.def("compute_spherical_quantile_u", &compute_spherical_quantile_u,
@@ -365,6 +583,7 @@ NB_MODULE(_cone_rabitq_ext, m) {
         .def_prop_ro("padded_dims", &Rotator::padded_dims)
         .def_prop_ro("kind", &Rotator::kind)
         .def_prop_ro("seed", &Rotator::seed)
+        .def_prop_ro("is_exact_flat_hadamard", &Rotator::is_exact_flat_hadamard)
         .def(
             "rotate",
             [](const Rotator& self, F32Arr1D vec) {
@@ -425,4 +644,59 @@ NB_MODULE(_cone_rabitq_ext, m) {
           nb::arg("plane1"), nb::arg("lut"), nb::arg("scales1"), nb::arg("scales2"),
           nb::arg("biases"), nb::arg("delta"), nb::arg("lo_total"),
           nb::arg("query_bias") = 0.0f, nb::arg("bias_scale") = 1.0f);
+
+    // SphereScan (0.500 bpd 16D & 1.000 bpd 8D zero-decomposition-loss antipodal FastScan)
+    m.def("spherescan_preset_info", &py_spherescan_preset_info, nb::arg("preset"));
+    m.def("encode_spherescan_batch", &py_encode_spherescan_batch,
+          nb::arg("vectors"), nb::arg("mean_vec"), nb::arg("rotator"),
+          nb::arg("preset") = SphereScanPreset::D16_NR16,
+          nb::arg("pack_block32") = false);
+    m.def("build_spherescan_lut", &py_build_spherescan_lut_f32,
+          nb::arg("q_rot"),
+          nb::arg("preset") = SphereScanPreset::D16_NR16,
+          nb::arg("precision") = SphereScanLutPrecision::Signed7Bit);
+    m.def("build_spherescan_lut", &py_build_spherescan_lut_f64,
+          nb::arg("q_rot"),
+          nb::arg("preset") = SphereScanPreset::D16_NR16,
+          nb::arg("precision") = SphereScanLutPrecision::Signed7Bit);
+    m.def(
+        "score_spherescan_blocks",
+        [](std::size_t num_blocks, std::size_t num_subspaces, U8Arr1D blocks, I8Arr1D lut,
+           F32Arr1D scales, F32Arr1D biases, float delta, float query_bias, float bias_scale,
+           std::size_t num_lines, std::uint8_t max_q) {
+            return py_score_spherescan_blocks_impl(
+                num_blocks, num_subspaces, blocks, lut, scales, biases,
+                delta, query_bias, bias_scale, num_lines, max_q, false);
+        },
+        nb::arg("num_blocks"), nb::arg("num_subspaces"), nb::arg("blocks"), nb::arg("lut"),
+        nb::arg("scales"), nb::arg("biases"), nb::arg("delta"),
+        nb::arg("query_bias") = 0.0f, nb::arg("bias_scale") = 1.0f,
+        nb::arg("num_lines") = 128u, nb::arg("max_q") = 63u);
+    m.def(
+        "score_spherescan_blocks_scalar",
+        [](std::size_t num_blocks, std::size_t num_subspaces, U8Arr1D blocks, I8Arr1D lut,
+           F32Arr1D scales, F32Arr1D biases, float delta, float query_bias, float bias_scale) {
+            return py_score_spherescan_blocks_impl(
+                num_blocks, num_subspaces, blocks, lut, scales, biases,
+                delta, query_bias, bias_scale, 128u, 63u, true);
+        },
+        nb::arg("num_blocks"), nb::arg("num_subspaces"), nb::arg("blocks"), nb::arg("lut"),
+        nb::arg("scales"), nb::arg("biases"), nb::arg("delta"),
+        nb::arg("query_bias") = 0.0f, nb::arg("bias_scale") = 1.0f);
+    m.def(
+        "score_spherescan_block32_raw",
+        [](U8Arr1D block_codes, I8Arr1D lut, std::size_t num_subspaces,
+           std::size_t num_lines, std::uint8_t max_q) {
+            return py_score_spherescan_block32_raw_impl(
+                block_codes, lut, num_subspaces, num_lines, max_q, false);
+        },
+        nb::arg("block_codes"), nb::arg("lut"), nb::arg("num_subspaces"),
+        nb::arg("num_lines") = 128u, nb::arg("max_q") = 63u);
+    m.def(
+        "score_spherescan_block32_raw_scalar",
+        [](U8Arr1D block_codes, I8Arr1D lut, std::size_t num_subspaces) {
+            return py_score_spherescan_block32_raw_impl(
+                block_codes, lut, num_subspaces, 128u, 63u, true);
+        },
+        nb::arg("block_codes"), nb::arg("lut"), nb::arg("num_subspaces"));
 }

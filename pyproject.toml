@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "cone-rabitq"
-version = "1.0.0"
+version = "2.0.0"
 description = "Cone-axis alpha* projection and exact Spherical-Wilson error bounds for anisotropic and multi-cone RaBitQ vector search"
 readme = "README.md"
 license = { text = "MIT" }

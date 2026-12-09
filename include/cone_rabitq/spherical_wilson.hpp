@@ -123,8 +123,12 @@ struct WilsonInterval {
         return {-1.0, -1.0 / std::sqrt(one_plus_w2)};
     }
     const double rad = w * std::sqrt(disc);
-    const double lo = std::clamp((rho_hat - rad) / one_plus_w2, -1.0, 1.0);
-    const double hi = std::clamp((rho_hat + rad) / one_plus_w2, -1.0, 1.0);
+    const double lo = (rho_hat <= -1.0)
+                          ? -1.0
+                          : std::clamp((rho_hat - rad) / one_plus_w2, -1.0, 1.0);
+    const double hi = (rho_hat >= 1.0)
+                          ? 1.0
+                          : std::clamp((rho_hat + rad) / one_plus_w2, -1.0, 1.0);
     return {lo, hi};
 }
 

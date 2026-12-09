@@ -53,7 +53,7 @@
   Independent Researcher\\
   \texttt{\href{mailto:jdendres93@gmail.com}{jdendres93@gmail.com}} \quad|\quad \texttt{\href{https://github.com/inSeas0n/Cone-RaBitQ}{github.com/inSeas0n/Cone-RaBitQ}}%
 }
-\date{Technical Report --- December 2026}
+\date{Technical Report (v2.0.0) --- December 2026}
 
 \begin{document}
 \maketitle
@@ -61,7 +61,7 @@
 \begin{abstract}
 Random binary quantization (RaBitQ) and Extended $B$-bit RaBitQ provide strong theoretical distance-estimation guarantees for high-dimensional Approximate Nearest Neighbor (ANN) search and have seen rapid adoption across modern vector engines including \texttt{Faiss} and \texttt{RaBitQ-Library}. However, two geometric bottlenecks limit existing RaBitQ deployments on anisotropic text embeddings, cross-modal retrieval, and unnormalized Euclidean corpora: (i)~existing error bounds treat the spherical noise amplitude $\sqrt{1-s^2}$ conservatively by replacing it with~$1$ (or rely on uncalibrated empirical constants such as $\varepsilon{=}1.9$, which incurs $2.8\%$ lower-bound violations), leaving tightening headroom unused; and (ii)~standard IVF double-sided centering ($\alpha{=}1$) suffers an exact phase transition whenever $2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}^2$, strictly inflating quantization variance on out-of-cone and cross-modal queries.
 
-We present \crname{}, a host-agnostic library of two composable, machine-verified primitives---\texttt{spherical\_wilson} and \texttt{cone\_axis}---supporting \textsc{Cosine}, \textsc{IP}, and general unnormalized $L_2$ search across 1-bit, progressive \texttt{1+1} bipolar Plane-1, and $B$-bit Extended RaBitQ codes. First, \textbf{Theorem~1} derives the exact spherical Beta/Student-$t$ quantile and self-normalized Spherical--Wilson confidence bound with mandatory unity-clamp guard ($\shat \ge 1 \Rightarrow 1$), provably strictly narrower than additive linear bounds at zero extra storage, alongside monotone FastScan LUT perturbation propagation (\textbf{Corollary~1}). Second, \textbf{Theorem~2} proves that the query-adaptive orthogonal cone-axis projection $\astar = \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$ universally dominates both $\alpha{=}0$ and $\alpha{=}1$, while \textbf{Theorem~3} gives an exact Pythagorean sub-cone split identity. To deploy both theorems without SIMD regression, we introduce \emph{zero-LUT-rebuild shared-query factored $\astar$} and a \emph{Theorem-1-certified Lazy Linear$\to$Wilson pre-filter}. All 12 core algebraic theorems are machine-checked in Lean~4.36.0 (\texttt{0 sorryAx}) alongside Z3~\texttt{QF\_NRA} certificates and 3-way bit-exact C++20/Python/WASM parity CI. Across native AVX-512 \texttt{RaBitQ-Library}, Meta \texttt{Faiss~1.16.1}, and six real 768d RAG cones, \crname{} cuts exact reranks by $13.0\%$--$18.8\%$ while improving single-threaded QPS up to $+16.3\%$ on \texttt{Text2Image}, reduces reranks by $6.3\%$--$10.8\%$ (and by $5.06\times$--$5.43\times$ over \texttt{Faiss} at higher Recall@10) with $+7.1\%$--$12.4\%$ higher high-recall QPS on full \texttt{GIST-1M}, and achieves up to $3.10\times$ Stage-1 MSE reduction on anisotropic cones---while honestly characterizing a falsified large-$K$ ($K{=}200$) flat-hybrid regime.
+We present \crname{}, a host-agnostic library of two composable, machine-verified primitives---\texttt{spherical\_wilson} and \texttt{cone\_axis}---supporting \textsc{Cosine}, \textsc{IP}, and general unnormalized $L_2$ search across 1-bit, progressive \texttt{1+1} bipolar Plane-1, and $B$-bit Extended RaBitQ codes. First, \textbf{Theorem~1} derives the exact spherical Beta/Student-$t$ quantile and self-normalized Spherical--Wilson confidence bound with mandatory unity-clamp guard ($\shat \ge 1 \Rightarrow 1$), provably strictly narrower than additive linear bounds at zero extra storage, alongside monotone FastScan LUT perturbation propagation (\textbf{Corollary~1}). Second, \textbf{Theorem~2} proves that the query-adaptive orthogonal cone-axis projection $\astar = \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$ universally dominates both $\alpha{=}0$ and $\alpha{=}1$, while \textbf{Theorem~3} gives an exact Pythagorean sub-cone split identity. To deploy both theorems without SIMD regression, we introduce \emph{zero-LUT-rebuild shared-query factored $\astar$} and a \emph{Theorem-1-certified Lazy Linear$\to$Wilson pre-filter}. All 46 algebraic, rotator, and asymmetric order-lattice theorems (12 core v1.0.0 theorems plus 34 v2.0.0 extensions) are machine-checked in Lean~4.36.0 (\texttt{0 sorryAx}) alongside Z3~\texttt{QF\_NRA} certificates and 3-way bit-exact C++20/Python/WASM parity CI. Across native AVX-512 \texttt{RaBitQ-Library}, Meta \texttt{Faiss~1.16.1}, and six real 768d RAG cones, \crname{} cuts exact reranks by $13.0\%$--$18.8\%$ while improving single-threaded QPS up to $+16.3\%$ on \texttt{Text2Image}, reduces reranks by $6.3\%$--$10.8\%$ (and by $5.06\times$--$5.43\times$ over \texttt{Faiss} at higher Recall@10) with $+7.1\%$--$12.4\%$ higher high-recall QPS on full \texttt{GIST-1M}, and achieves up to $3.10\times$ Stage-1 MSE reduction on anisotropic cones---while honestly characterizing a falsified large-$K$ ($K{=}200$) flat-hybrid regime.
 \end{abstract}
 
 \section{Introduction}
@@ -94,7 +94,7 @@ Rather than building another monolithic storage engine, we present \crname{}, a 
 \begin{itemize}[leftmargin=*,itemsep=2pt,topsep=3pt]
   \item \textbf{Tight Exact-Tail \& Anisotropic Theory (\S\ref{sec:wilson}--\S\ref{sec:cone-axis}):} We establish Theorems~\ref{thm:wilson}--\ref{thm:pythagorean} and Corollary~\ref{cor:lut} covering 1-bit, progressive \texttt{1+1} bipolar Plane-1 ($\tau_z{=}0.98159883$), and $B$-bit Extended RaBitQ across \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$.
   \item \textbf{Zero-Overhead Systems Integration (\S\ref{sec:systems}):} We introduce \emph{zero-LUT-rebuild shared-query factored $\astar$} (realizing exact $\astar$ across all \texttt{nprobe} clusters with one shared AVX-512 FastScan LUT and $0\,\text{B}$ extra metadata on Cosine/IP), a \emph{Theorem-1-certified Lazy Linear$\to$Wilson pre-filter} eliminating $\sim\!90\%$ of \texttt{sqrt} calls, and unsigned \texttt{u16} overflow-free FastScan up to $D{=}4096$.
-  \item \textbf{Machine-Checked Verification (\S\ref{sec:formal}):} All 12 algebraic theorems are kernel-checked in Lean~4.36.0 (\texttt{Init}/\texttt{Std}-only, \texttt{0 sorryAx}) with companion failing negative checks, factored Z3 \texttt{QF\_NRA} proofs, SymPy/SciPy tail verification, and 3-way bit-exact C++20/Python/WASM CI.
+  \item \textbf{Machine-Checked Verification (\S\ref{sec:formal}):} All 46 theorems across \texttt{ConeRaBitQProof.lean} (24) and \texttt{AsymmetricLatticeProof.lean} (22) are kernel-checked in Lean~4.36.0 (\texttt{Init}/\texttt{Std}-only, \texttt{0 sorryAx}) with companion failing negative checks, factored Z3 \texttt{QF\_NRA} proofs, SymPy/SciPy tail verification, and 3-way bit-exact C++20/Python/WASM parity CI.
   \item \textbf{Three Real Hosts \& Four Regimes (\S\ref{sec:eval}):} Native AVX-512 evaluation on upstream \texttt{VectorDB-NTU/RaBitQ-Library}, head-to-head comparison against Meta \texttt{Faiss~1.16.1} on identical inverted lists across full \texttt{GIST-1M}, \texttt{Text2Image-200K}, and \texttt{OpenAI-1536d}, Haar-vs-fast transform coverage calibration, and a read-only case study across six real 768d RAG cones---including an explicit falsification boundary at $K{=}200$.
 \end{itemize}
 
@@ -135,7 +135,7 @@ where $I_x(a,b)$ is the regularized incomplete beta function. Transforming $T = 
   \label{eq:u-delta}
   u_\delta = \frac{t_{1-\delta, D-2}}{\sqrt{D - 2 + t_{1-\delta, D-2}^2}},
 \end{equation}
-computed in $O(1)$ time at query initialization via the Cornish--Fisher expansion of $t_{1-\delta, D-2}$ (accurate to $<10^{-5}$ for $D \ge 64$). Moreover, comparing even moments $\E[U^{2k}] = \prod_{j=0}^{k-1} \frac{2j+1}{D-1+2j} \le \frac{(2k-1)!!}{(D-1)^k}$ directly certifies the sharp sub-Gaussian constant $c_0 = \frac{1}{2}$, i.e., $\E[e^{\lambda U}] \le \exp(\frac{\lambda^2}{2(D-1)})$ for all $\lambda \in \R$, and Gautschi's gamma ratio inequality~\cite{gautschi1959} yields a closed-form analytical Beta tail upper bound.
+computed in $O(1)$ time at query initialization via the Cornish--Fisher expansion of $t_{1-\delta, D-2}$ (accurate to $<10^{-5}$ for $D \ge 128$ at $\delta \ge 10^{-4}$, and $D \ge 200$ at $\delta \ge 10^{-6}$). Moreover, comparing even moments $\E[U^{2k}] = \prod_{j=0}^{k-1} \frac{2j+1}{D-1+2j} \le \frac{(2k-1)!!}{(D-1)^k}$ directly certifies the sharp sub-Gaussian constant $c_0 = \frac{1}{2}$, i.e., $\E[e^{\lambda U}] \le \exp(\frac{\lambda^2}{2(D-1)})$ for all $\lambda \in \R$, and Gautschi's gamma ratio inequality~\cite{gautschi1959} yields a closed-form analytical Beta tail upper bound.
 
 \subsection{Self-Normalized Spherical--Wilson Inversion}
 Conditioned on the high-probability event $|U| \le u_\delta$ (or one-sided $U \ge -u_\delta$ for upper bounding $s$), Eq.~\eqref{eq:unbiased-est} implies $|\shat - s| \le w\sqrt{1 - s^2}$ with $w = \tan\theta_B \cdot u_\delta > 0$. Squaring both sides produces a convex quadratic in $s$:
@@ -265,7 +265,7 @@ Crucially, in upstream \texttt{VectorDB-NTU/RaBitQ-Library}, each cluster alread
   \item For $L_2$: $c_{\text{est},i} = \tfrac{1}{2}(\texttt{f\_add}_i - r_i^2)$ (using stored $r_i^2$, or $\beta_i$ directly replacing \texttt{f\_add}).
   \item For \textsc{Cosine}/\textsc{IP}: $c_{\text{est},i} = \texttt{f\_add}_i - 1 + \ip{\rvec_i}{\muvec_k}$.
 \end{itemize}
-Thus \crname{} executes exact $\astar_k$ projection inside \texttt{RaBitQ-Library}'s unmodified AVX-512 \texttt{split\_batch\_estdist} kernel with \textbf{zero per-cluster LUT rebuilds} and \textbf{zero extra storage on Cosine/IP}.
+Thus \crname{} executes exact $\astar_k$ projection inside \texttt{RaBitQ-Library}'s unmodified AVX-512 \texttt{split\_batch\_estdist} kernel with \textbf{zero per-cluster LUT rebuilds} and \textbf{zero extra storage on Cosine/IP}. Under Corollary~\ref{cor:lut}, dividing shared-LUT quantization noise $\eta_{\mathrm{LUT}}$ by $q_{\perp,k} = \norm{\qvec}\sin\phi_k$ amplifies LUT error only at extreme near-collinearity ($\sin\phi_k \le 0.05$); an $O(1)$ per-cluster guard falls back to $\alpha_k \gets 0$ ($q_{\perp,k} \gets \norm{\qvec}$) whenever $q_{\perp,k}^2 \le 0.0025\norm{\qvec}^2$, eliminating $1/\sin\phi_k$ blowup at zero inner-loop cost.
 
 \subsection{Theorem-1-Certified Lazy Linear$\to$Wilson Pre-Filter}
 Evaluating the square root in Eq.~\eqref{eq:wilson-roots} across all $50\text{K}$--$95\text{K}$ scanned vectors in a GIST-1M query adds measurable instruction latency on low-dimensional corpora. However, Theorem~\ref{thm:wilson}(2) guarantees that the Spherical--Wilson distance lower bound \emph{never} undercuts the linear lower bound:
@@ -282,8 +282,8 @@ Consequently, Algorithm~\ref{alg:lazy-wilson} first tests the branchless \texttt
 \Require Query $\qvec$, probed clusters $\mathcal{P}$, top-$K$ max-heap $\mathcal{H}$ (threshold $\tau_K$), quantile $u_\delta$
 \State Rotate $P\qvec$ once; build \textbf{one} shared FastScan LUT over $P\qvec$ \Comment{0 per-cluster LUTs}
 \For{$k \in \mathcal{P}$}
-  \State $\astar_k \gets \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$
-  \State $q_{\perp,k} \gets \sqrt{\max(0, \norm{\qvec}^2 - \astar_k \ip{\qvec}{\muvec_k})}$
+  \State $\astar_k \gets \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$;\quad $q_{\perp,k}^2 \gets \max(0, \norm{\qvec}^2 - \astar_k \ip{\qvec}{\muvec_k})$
+  \If{$q_{\perp,k}^2 \le 0.0025\norm{\qvec}^2$} $\astar_k \gets 0$;\quad $q_{\perp,k} \gets \norm{\qvec}$ \Else\ $q_{\perp,k} \gets \sqrt{q_{\perp,k}^2}$ \EndIf \Comment{Cor.~\ref{cor:lut} $\sin\phi_k{\le}0.05$ guard}
   \For{each 32-vector FastScan block $B$ in cluster $k$}
     \State Compute $g_i = s_i\ip{\ohat_i}{\qvec}$ via AVX-512 FastScan LUT
     \For{$i \in B$}
@@ -419,6 +419,17 @@ Table~\ref{tab:rag-case-study} and Figure~\ref{fig:extb-rag}(b) report strictly 
 
 Theorem~\ref{thm:wilson} assumes Haar-random $P \in O(D)$, whereas production systems use $O(D\log D)$ structured transforms. Table~\ref{tab:haar-calibration} audits empirical one-sided tail violation rates across $131{,}072$ vector--query pairs at $D{=}768$ ($\norm{\muvec}{=}0.800$). Both \texttt{PaddedFht} ($D_{\mathrm{eff}}{=}1024$) and zero-padding \texttt{Wht3Mix3} ($D_{\mathrm{eff}}{=}768$) match exact Mezzadri \texttt{Haar} coverage across $\delta \in \{10^{-2}, 10^{-3}, 10^{-4}\}$ within binomial sampling variance ($\pm 0.0005$ at $\delta{=}10^{-2}$).
 
+\subsection{v2.0.0 Extension: SphereScan Antipodal Codebooks \& Asymmetric Lattice Proofs}
+Version~2.0.0 extends \crname{} in two orthogonal directions while preserving 100\% backward compatibility with Theorems~\ref{thm:wilson}--\ref{thm:pythagorean}:
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+  \item \textbf{\texttt{SphereScan} Sub-1-Bit Antipodal Codebooks (\texttt{spherescan\_codebooks.hpp}):} Replaces scalar coordinate sign bits with 1-byte per-$d$-dimensional subspace antipodal spherical codebooks (7-bit line index $+ 1$-bit sign) compatible with AVX-512 FastScan lookup tables and Theorem~\ref{thm:wilson} pruning. In particular, \texttt{SphereScan-16D-NR16-0.5b} realizes the exact algebraic Kerdock $K(4)$ (Nordstrom--Robinson $N_{16}$) 8-coset Sylvester $H_{16}$ codebook at \textbf{0.50\,bpd} with zero-multiply FWHT16 encoding and LUT construction, alongside \texttt{12D-Lloyd-0.67b} (zero padding via our 52-add $H_{12}$ Kronecker--Hadamard rotator), \texttt{8D-Lloyd/Remez-1.0b}, and \texttt{24D-Lloyd-0.33b}. On \texttt{OpenAI-1536d-100K} (AVX-512, $\delta{=}10^{-3}$, $K{=}10$, \texttt{results/openai1536\_ivf\_track4.json}):
+    \begin{itemize}[leftmargin=*,itemsep=0pt,topsep=1pt]
+      \item \textbf{IVF (\texttt{nprobe=64}, $97.96\%$ Recall@10):} \texttt{SphereScan-16D-NR16-0.5b} cuts code memory $1.92\times$ ($19.03 \to 9.88$\,MiB) while boosting throughput $+37.2\%$ over 1-bit \crname{} ($5{,}380 \to 7{,}382$\,QPS, empirical LB violation $0.00016$); \texttt{SphereScan-8D-Lloyd-1.0b(8b)} cuts reranks $-44.8\%$ ($238.1 \to 131.5$) at $6{,}516$\,QPS ($+21.1\%$).
+      \item \textbf{HNSW (\texttt{ef=48}, \texttt{rerank\_k=32}, neighbor-block layout):} \texttt{SphereScan-16D-NR16-0.5b} reaches \textbf{16,987\,QPS} ($2.58\times$ exact FP32 HNSW at $91.80\%$ R@10), while \texttt{12D-Lloyd-0.67b} hits \textbf{10,846\,QPS} at $97.30\%$ R@10 (\texttt{ef=80}) vs.\ $3{,}655$\,QPS for FP32 HNSW ($96.82\%$ R@10)---a \textbf{2.97$\times$ speedup at higher recall}.
+    \end{itemize}
+  \item \textbf{Expanded Formal Verification (46 Lean~4.36.0 Theorems + 2 Negative Gates):} \texttt{ConeRaBitQProof.lean} now certifies 24 theorems (adding 12 kernel proofs for the 52-add $H_{12}$, 51-op $C_{10}$, 142-op $H_{20}$ butterflies and exact $-1/3$ \texttt{Mix3} spectral leak), while \texttt{AsymmetricLatticeProof.lean} adds 22 standalone \texttt{Init}-only theorems covering asymmetric order-margin gain, Block-Max WAND \& lazy negation safety, arbitrary-depth thermometer bit-slice exactness, contrapositive dual-closed Belnap 4-valued bit-lattices, fixed-weight $T_0$ quasi-metrics (with an explicit L1-normalized triangle-inequality counterexample), quantization Lipschitz bounds, SiftMax Lemma~4.1 Cauchy--Schwarz propagation, and joint 4-channel branch-and-bound pruning.
+\end{enumerate}
+
 \section{Related Work}
 \label{sec:related}
 
@@ -446,7 +457,7 @@ This work made use of \textbf{Gemini 4 Neon xHigh} AI assistance for C++20/Pytho
 All algebraic identities below are formalized verbatim in \texttt{proofs/lean/ConeRaBitQProof.lean}.
 
 \begin{proof}[Proof Sketch of Theorem~\ref{thm:wilson}]
-Under $|\shat - s| \le w\sqrt{1-s^2}$ with $s \in [-1,1]$, squaring yields $(1+w^2)s^2 - 2\shat s + (\shat^2 - w^2) \le 0$. Its discriminant is $4w^2(1 + w^2 - \shat^2)$, which satisfies the exact algebraic sum-of-squares identity (proved in \texttt{discriminant\_nonneg\_identity}):
+Under $|\shat - s| \le w\sqrt{1-s^2}$ with $s \in [-1,1]$, squaring yields $(1+w^2)s^2 - 2\shat s + (\shat^2 - w^2) \le 0$. Its discriminant is $4w^2(1 + w^2 - \shat^2)$, which satisfies the exact algebraic sum-of-squares identity (proved in \texttt{radicand\_nonneg}):
 \[
 \begin{aligned}
   w^2(1+w^2-\shat^2) &= \bigl((1+w^2)s - \shat\bigr)^2 \\

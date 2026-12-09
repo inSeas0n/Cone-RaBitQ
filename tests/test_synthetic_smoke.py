@@ -279,8 +279,14 @@ def test_progressive_1plus1_and_extended_b_monotonic_accuracy() -> None:
     ("dims", "kind"),
     [
         (128, cone_rabitq.RotatorKind.Haar),
+        (200, cone_rabitq.RotatorKind.KroneckerHadamard),
         (256, cone_rabitq.RotatorKind.PaddedFht),
+        (400, cone_rabitq.RotatorKind.KroneckerHadamard),
         (768, cone_rabitq.RotatorKind.Wht3Mix3),
+        (768, cone_rabitq.RotatorKind.KroneckerHadamard),
+        (960, cone_rabitq.RotatorKind.KroneckerHadamard),
+        (1152, cone_rabitq.RotatorKind.KroneckerHadamard),
+        (1280, cone_rabitq.RotatorKind.KroneckerHadamard),
     ],
 )
 def test_haar_vs_structured_empirical_coverage_calibration(
@@ -347,3 +353,137 @@ def test_theorem3_empirical_pythagorean_split_gain_exact() -> None:
         mu_parent,
     )
     assert abs(empirical_drop - theoretical_gain) < 1e-4
+
+
+def test_kronecker_hadamard_eliminates_mrl_block0_leak() -> None:
+    """Verify KroneckerHadamard eliminates live Wht3Mix3's (-1/3)^2 block-0 leak on MRL prefixes."""
+    rng = np.random.default_rng(20261208)
+    dims = 768
+    n = 512
+    # Zero-padded MRL-256 prefix (100% energy in Block 0 of 3).
+    vecs = np.zeros((n, dims), dtype=np.float32)
+    raw = rng.normal(size=(n, 256))
+    raw /= np.linalg.norm(raw, axis=1, keepdims=True)
+    vecs[:, :256] = raw.astype(np.float32)
+
+    rot_wht = cone_rabitq.Rotator(dims, cone_rabitq.RotatorKind.Wht3Mix3)
+    rot_kh = cone_rabitq.Rotator(dims, cone_rabitq.RotatorKind.KroneckerHadamard)
+    assert rot_kh.padded_dims == dims
+    assert rot_kh.is_exact_flat_hadamard
+
+    wht_rot = np.vstack([rot_wht.rotate_double(vecs[i]) for i in range(n)])
+    kh_rot = np.vstack([rot_kh.rotate_double(vecs[i]) for i in range(n)])
+
+    be_wht = np.mean(np.sum(wht_rot.reshape(n, 3, 256) ** 2, axis=2), axis=0)
+    be_kh = np.mean(np.sum(kh_rot.reshape(n, 3, 256) ** 2, axis=2), axis=0)
+
+    # Wht3Mix3 retains >37% energy in Block 0 due to its (+1/9) 2-Mix spectral leak.
+    assert be_wht[0] > 0.37
+    # KroneckerHadamard achieves flat (1/3, 1/3, 1/3) balance across all three blocks.
+    assert float(np.max(np.abs(be_kh - (1.0 / 3.0)))) < 0.015
+
+
+@pytest.mark.parametrize(
+    "preset",
+    [
+        cone_rabitq.SphereScanPreset.D16_NR16,
+        cone_rabitq.SphereScanPreset.D16_NRLp,
+        cone_rabitq.SphereScanPreset.D16_Remez,
+        cone_rabitq.SphereScanPreset.D8_Lloyd,
+        cone_rabitq.SphereScanPreset.D8_Remez,
+        cone_rabitq.SphereScanPreset.D12_Lloyd,
+        cone_rabitq.SphereScanPreset.D24_Lloyd,
+    ],
+)
+def test_spherescan_python_bindings_bit_exact_and_factored_alpha_star(
+    preset: cone_rabitq.SphereScanPreset,
+) -> None:
+    """Verify SphereScan Python bindings: bit-exact SIMD parity, block32 raw, and factored alpha*."""
+    rng = np.random.default_rng(20261208 + preset.value)
+    dims = 960
+    n = 192
+    vecs, mu = _sample_anisotropic_cone(rng, n, dims, cone_strength=0.78)
+    q = vecs[0] + rng.normal(scale=0.05 / math.sqrt(dims), size=dims).astype(np.float32)
+    q = np.ascontiguousarray(q / np.linalg.norm(q), dtype=np.float32)
+    exact = vecs @ q
+
+    rot = cone_rabitq.Rotator(dims, cone_rabitq.RotatorKind.KroneckerHadamard)
+    info = cone_rabitq.spherescan_preset_info(preset)
+    assert info["num_lines"] == 128
+
+    enc = cone_rabitq.encode_spherescan_batch(vecs, mu, rot, preset=preset, pack_block32=False)
+    assert enc["count"] == n
+    assert enc["block_size"] == cone_rabitq.SPHERESCAN_BLOCK_SIZE
+
+    if info["block_dims"] == 8:
+        assert float(np.mean(enc["alignments"][:n])) > 0.815
+    elif info["block_dims"] == 12:
+        assert float(np.mean(enc["alignments"][:n])) > 0.72
+    elif info["block_dims"] == 16:
+        assert float(np.mean(enc["alignments"][:n])) > 0.64
+    else:
+        assert float(np.mean(enc["alignments"][:n])) > 0.54
+
+    proj = cone_axis.compute_alpha_star_projection(q, mu)
+    q_rot_proj = rot.rotate(proj["q_proj"])
+    for prec in (
+        cone_rabitq.SphereScanLutPrecision.Signed7Bit,
+        cone_rabitq.SphereScanLutPrecision.Signed8Bit,
+    ):
+        lut_info = cone_rabitq.build_spherescan_lut(q_rot_proj, preset=preset, precision=prec)
+        assert not lut_info["is_zero"]
+        s_simd = cone_rabitq.score_spherescan_blocks(
+            enc["num_blocks"],
+            enc["num_subspaces"],
+            enc["blocks"],
+            lut_info["lut"],
+            enc["scales"],
+            enc["biases"],
+            lut_info["delta"],
+            float(proj["query_bias"]),
+            float(proj["alpha_star"]),
+            lut_info["num_lines"],
+            lut_info["max_q"],
+        )[:n]
+        s_scal = cone_rabitq.score_spherescan_blocks_scalar(
+            enc["num_blocks"],
+            enc["num_subspaces"],
+            enc["blocks"],
+            lut_info["lut"],
+            enc["scales"],
+            enc["biases"],
+            lut_info["delta"],
+            float(proj["query_bias"]),
+            float(proj["alpha_star"]),
+        )[:n]
+        assert np.array_equal(s_simd, s_scal)
+        rmse = float(np.sqrt(np.mean((s_simd - exact) ** 2)))
+        assert rmse < (0.03 if info["block_dims"] == 8 else 0.05)
+
+    # Zero-LUT-rebuild factored alpha* using raw query LUT + precomputed c_est_raw
+    lut_raw = cone_rabitq.build_spherescan_lut(rot.rotate(q), preset=preset)
+    est_res_perp = cone_rabitq.score_spherescan_blocks(
+        enc["num_blocks"],
+        enc["num_subspaces"],
+        enc["blocks"],
+        lut_raw["lut"],
+        enc["scales"],
+        enc["c_est_raw"],
+        lut_raw["delta"],
+        0.0,
+        -float(proj["alpha_star"]),
+        lut_raw["num_lines"],
+        lut_raw["max_q"],
+    )[:n]
+    est_ip = est_res_perp + float(proj["alpha_star"]) * enc["biases"][:n] + float(proj["query_bias"])
+    assert float(np.sqrt(np.mean((est_ip - exact) ** 2))) < (0.035 if info["block_dims"] == 8 else 0.055)
+
+    # Dedicated 32-vector block raw parity (HNSW neighbor-block layout)
+    enc32 = cone_rabitq.encode_spherescan_batch(vecs[:32], mu, rot, preset=preset, pack_block32=True)
+    raw_simd = cone_rabitq.score_spherescan_block32_raw(
+        enc32["blocks"], lut_raw["lut"], enc32["num_subspaces"], lut_raw["num_lines"], lut_raw["max_q"]
+    )
+    raw_scal = cone_rabitq.score_spherescan_block32_raw_scalar(
+        enc32["blocks"], lut_raw["lut"], enc32["num_subspaces"]
+    )
+    assert np.array_equal(raw_simd, raw_scal)

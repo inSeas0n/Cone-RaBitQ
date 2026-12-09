@@ -1,7 +1,7 @@
 """Cone-RaBitQ Formal Certificates: Lean 4 + Z3 QF_NRA + SymPy/SciPy verification suite.
 
-Verifies all headline theorems (Theorems 1-3 and Corollary 1) deterministically
-without external datasets or network access:
+Verifies all headline theorems (Theorems 1-3, Corollary 1) plus Kronecker-Hadamard & Mix3
+algebraic certificates deterministically without external datasets or network access:
   1. Lean 4 kernel proofs (`ConeRaBitQProof.lean`) + failing negative soundness gate
      (`ConeRaBitQNeg.lean`), asserting zero `sorryAx` and standard axioms only.
   2. Factored Z3 `QF_NRA` proofs (`<= 5` coupled nonlinear vars/check) + `sat` boundary
@@ -30,6 +30,8 @@ import z3
 PROOFS_DIR = Path(__file__).resolve().parent
 LEAN_PROOF = PROOFS_DIR / "lean" / "ConeRaBitQProof.lean"
 LEAN_NEG = PROOFS_DIR / "lean" / "ConeRaBitQNeg.lean"
+LEAN_ASYM_PROOF = PROOFS_DIR / "lean" / "AsymmetricLatticeProof.lean"
+LEAN_ASYM_NEG = PROOFS_DIR / "lean" / "AsymmetricLatticeNeg.lean"
 
 STANDARD_LEAN_AXIOMS = frozenset({"propext", "Classical.choice", "Quot.sound"})
 PLANE1_TAU_Z = 0.98159883
@@ -101,6 +103,7 @@ def test_lean4_kernel_proofs_and_negative_soundness() -> None:
         "strict_width_dominance",
         "wilson_upper_lt_one_off_unity",
         "multibit_tan_sq_strict_monotone",
+        "alpha_star_global_opt",
         "alpha_star_dominates_all",
         "ivf_phase_transition_iff",
         "bilinear_alpha_star_exact",
@@ -108,6 +111,18 @@ def test_lean4_kernel_proofs_and_negative_soundness() -> None:
         "pythagorean_subcone_variance_identity",
         "wilson_upper_monotone_int",
         "wilson_lut_perturbation_sound",
+        "h12_hsw_orthogonality",
+        "h12_hsw_inner_product",
+        "h12_hsw_flat_and_block_balanced",
+        "mix3_orthogonality",
+        "wht3_mix3_leak_eigenvalue",
+        "wht3_mix3_two_round_anisotropy",
+        "h12_zero_block_leak",
+        "c10_gf9_orthogonality",
+        "c10_gf9_symmetric",
+        "c10_gf9_conference_entries",
+        "h20_paley2_orthogonality",
+        "h20_paley2_flat_entries",
     }
     seen_theorems: set[str] = set()
     for line in pos_proc.stdout.splitlines():
@@ -416,3 +431,285 @@ def test_scipy_sympy_spherical_beta_tail_subgaussian_and_lloyd_max() -> None:
     c_low = (phi_0 - phi_tau) / p_inner
     c_high = phi_tau / p_outer
     assert abs(0.5 * (c_low + c_high) - tau) < 1e-7
+
+
+def test_sympy_z3_kronecker_hadamard_and_mix3_leak() -> None:
+    """Symbolic Jacobian & Z3 certificates for Kronecker-Hadamard (52-add H_12, 51-op C_10, 142-op H_20) & Mix3 leak."""
+    # 1. Symbolic 12x12 Jacobian of 52-add Half-Skew-Williamson butterfly: exact entries +-1/2, M M^T = 3 I.
+    x12 = sp.symbols("x0:12")
+    sx = [x12[k] + x12[k + 4] + x12[k + 8] for k in range(4)]
+    a0, a1 = sx[0] + sx[1], sx[0] - sx[1]
+    b0, b1 = sx[2] + sx[3], sx[2] - sx[3]
+    h = [
+        sp.Rational(1, 2) * (a0 + b0),
+        -sp.Rational(1, 2) * (a1 + b1),
+        sp.Rational(1, 2) * (b1 - a1),
+        sp.Rational(1, 2) * (b0 - a0),
+    ]
+    y12 = []
+    for blk in range(3):
+        c0, c1, c2, c3 = x12[4 * blk : 4 * blk + 4]
+        y12.extend(
+            [
+                h[0] - (c1 + c2 + c3),
+                h[1] + (c0 + c2 - c3),
+                h[2] + (c0 - c1 + c3),
+                h[3] + (c0 + c1 - c2),
+            ]
+        )
+    j12 = sp.Matrix(y12).jacobian(sp.Matrix(x12))
+    assert j12 * j12.T == 3 * sp.eye(12)
+    h12_entries = {sp.simplify(2 * j12[i, j]) for i in range(12) for j in range(12)}
+    assert h12_entries == {-1, 1}
+
+    # 2. Symbolic 10x10 Jacobian of 51-op GF(9) C_10 & 20x20 Jacobian of 142-op Paley-II H_20.
+    def _c10_sym(vec: list[sp.Expr]) -> list[sp.Expr]:
+        r = [vec[1 + 3 * i] + vec[2 + 3 * i] + vec[3 + 3 * i] for i in range(3)]
+        s9 = r[0] + r[1] + r[2]
+        c = [vec[1 + j] + vec[4 + j] + vec[7 + j] for j in range(3)]
+        t0 = vec[0] - s9
+        p = [t0 + 2 * r[i] for i in range(3)]
+        q = [2 * c[j] for j in range(3)]
+        return [
+            s9,
+            *(p[i] + q[j] - 3 * vec[1 + 3 * i + j] for i in range(3) for j in range(3)),
+        ]
+
+    x10 = list(sp.symbols("u0:10"))
+    jc10 = sp.Matrix(_c10_sym(x10)).jacobian(sp.Matrix(x10))
+    assert jc10 == jc10.T
+    assert jc10 * jc10.T == 9 * sp.eye(10)
+    assert all(jc10[i, i] == 0 for i in range(10))
+    assert {jc10[i, j] for i in range(10) for j in range(10) if i != j} == {-1, 1}
+
+    x20 = list(sp.symbols("z0:20"))
+    u_vec = [x20[k] + x20[k + 10] for k in range(10)]
+    w_vec = [x20[k] - x20[k + 10] for k in range(10)]
+    cu = _c10_sym(u_vec)
+    cw = _c10_sym(w_vec)
+    y20 = [cu[k] + w_vec[k] for k in range(10)] + [cw[k] - u_vec[k] for k in range(10)]
+    jh20 = sp.Matrix(y20).jacobian(sp.Matrix(x20))
+    assert jh20 * jh20.T == 20 * sp.eye(20)
+    assert {jh20[i, j] for i in range(20) for j in range(20)} == {-1, 1}
+
+    # 3. Exact symbolic kurtosis excess of 2-Mix vs 3-Mix Wht3Mix3 vs flat H_12 (kurtosis = 3).
+    m3_sq = sp.Rational(1, 9) * (4 * sp.ones(3, 3) - 3 * sp.eye(3))
+    e0 = sp.Matrix([1, 0, 0])
+    p_r2 = (m3_sq**2) * e0
+    p_r3 = (m3_sq**3) * e0
+    assert list(p_r2) == [sp.Rational(11, 27), sp.Rational(8, 27), sp.Rational(8, 27)]
+    assert list(p_r3) == [sp.Rational(25, 81), sp.Rational(28, 81), sp.Rational(28, 81)]
+    # Mixture of 3 centered Gaussians with block variances 3*p_k has exact kurtosis 9 * sum(p_k^2).
+    kurt_r2 = 9 * sum(pk**2 for pk in p_r2)
+    kurt_r3 = 9 * sum(pk**2 for pk in p_r3)
+    assert kurt_r2 == sp.Rational(83, 27)
+    assert kurt_r3 == sp.Rational(731, 243)
+
+    # 4. Z3 proof: 3-block Gaussian kurtosis 9*(p0^2+p1^2+p2^2) >= 3 with equality iff p0=p1=p2=1/3.
+    p0, p1, p2 = z3.Reals("p0 p1 p2")
+    _prove_z3_unsat(
+        [
+            p0 + p1 + p2 == 1,
+            9 * (p0 * p0 + p1 * p1 + p2 * p2) < 3,
+        ]
+    )
+    _prove_z3_unsat(
+        [
+            p0 + p1 + p2 == 1,
+            9 * (p0 * p0 + p1 * p1 + p2 * p2) == 3,
+            z3.Or(3 * p0 != 1, 3 * p1 != 1, 3 * p2 != 1),
+        ]
+    )
+
+
+# ---------------------------------------------------------------------------
+# Pillar 4: Asymmetric Sparse Order-Lattice, Belnap HBL1, SiftMax & Joint BnB
+# ---------------------------------------------------------------------------
+
+
+def test_lean4_asymmetric_lattice_proofs_and_negative_gates() -> None:
+    lean_exe = _find_lean_exe()
+    if lean_exe is None:
+        pytest.skip("lean executable not installed on this host")
+
+    pos_proc = subprocess.run(
+        [lean_exe, str(LEAN_ASYM_PROOF)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=90,
+        check=False,
+    )
+    assert pos_proc.returncode == 0, (
+        f"Positive AsymmetricLatticeProof failed (rc={pos_proc.returncode}):\n"
+        f"stdout:\n{pos_proc.stdout}\nstderr:\n{pos_proc.stderr}"
+    )
+    assert "sorryAx" not in pos_proc.stdout
+    assert "sorryAx" not in pos_proc.stderr
+
+    expected_theorems = {
+        "order_margin_eq_l1_sub_gain",
+        "minGain_drop_zero_doc",
+        "bmw_order_margin_upper_bound",
+        "bmw_negation_safe_ub",
+        "thermometer_order_margin_exact",
+        "thermometer_exclusion_exact",
+        "contrapositive_belnap_closure_consistent",
+        "belnap_exact_match_zero_iff",
+        "belnap_contradiction_strictly_beats_unknown",
+        "belnap_strict_asymmetry",
+        "fixed_weight_order_margin_nonneg",
+        "fixed_weight_order_margin_self_zero",
+        "fixed_weight_order_margin_t0_separation",
+        "fixed_weight_order_margin_quasimetric",
+        "query_l1_norm_breaks_triangle_ineq",
+        "order_margin_quant_lipschitz",
+        "cauchy_schwarz_list",
+        "siftmax_prop_cauchy_schwarz_int",
+        "siftmax_prop_monotone_int",
+        "alpha_star_dominates_siftmax_shrinkage",
+        "joint_bnb_prune_sound",
+        "bloom_andnot_pigeonhole_lb",
+    }
+    seen_theorems: set[str] = set()
+    for line in pos_proc.stdout.splitlines():
+        sline = line.strip()
+        m_no_ax = re.match(r"^'(\w+)' does not depend on any axioms$", sline)
+        if m_no_ax:
+            seen_theorems.add(m_no_ax.group(1))
+            continue
+        m_ax = re.match(r"^'(\w+)' depends on axioms: \[([^\]]*)\]$", sline)
+        if m_ax:
+            thm = m_ax.group(1)
+            axioms = {tok.strip() for tok in m_ax.group(2).split(",") if tok.strip()}
+            assert axioms <= STANDARD_LEAN_AXIOMS, f"Unexpected axioms for {thm}: {axioms}"
+            seen_theorems.add(thm)
+    assert expected_theorems <= seen_theorems, (
+        f"Missing #print axioms output for {expected_theorems - seen_theorems};\n"
+        f"stdout:\n{pos_proc.stdout}"
+    )
+
+    neg_proc = subprocess.run(
+        [lean_exe, str(LEAN_ASYM_NEG)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+    assert neg_proc.returncode != 0, (
+        "AsymmetricLatticeNeg.lean unexpectedly compiled! Negative soundness gate may be vacuous."
+    )
+    combined_err = neg_proc.stdout + "\n" + neg_proc.stderr
+    error_lines = [
+        int(m.group(1))
+        for m in re.finditer(r"AsymmetricLatticeNeg\.lean:(\d+):\d+:\s*error:", combined_err)
+    ]
+    assert len(set(error_lines)) >= 3, (
+        f"Expected all 3 negative-gate theorems to fail independently, saw error lines {error_lines}:\n"
+        f"{combined_err}"
+    )
+
+
+def test_z3_sympy_asymmetric_lattice_and_siftmax_bridges() -> None:
+    """Real-arithmetic Z3 + SymPy/SciPy analytic bridges paired with AsymmetricLatticeProof.lean."""
+    # 1. Exact order-margin inverted gain & quantization Lipschitz sandwich over R.
+    q, d, q_hat, d_hat, eq, ed = z3.Reals("q d q_hat d_hat eq ed")
+    pos_qd = z3.If(q - d > 0, q - d, 0)
+    pos_qd_hat = z3.If(q_hat - d_hat > 0, q_hat - d_hat, 0)
+    min_qd = z3.If(q <= d, q, d)
+    _prove_z3_unsat([q >= 0, d >= 0, pos_qd != q - min_qd])
+    _prove_z3_unsat(
+        [
+            eq >= 0,
+            ed >= 0,
+            q - q_hat <= eq,
+            q_hat - q <= eq,
+            d - d_hat <= ed,
+            d_hat - d <= ed,
+            z3.Or(pos_qd - pos_qd_hat > eq + ed, pos_qd_hat - pos_qd > eq + ed),
+        ]
+    )
+
+    # 2. Fixed-weight quasi-metric triangle inequality + sat witness that L1-normalized breaks it.
+    w, x, y, z_var = z3.Reals("w x y z")
+    _prove_z3_unsat(
+        [
+            w >= 0,
+            w * z3.If(x - z_var > 0, x - z_var, 0)
+            > w * z3.If(x - y > 0, x - y, 0) + w * z3.If(y - z_var > 0, y - z_var, 0),
+        ]
+    )
+    # Explicit sat witness: x=(0,1), y=(1,2), z=(2,0) => d_norm(x,z)=1 > 0 + 2/3
+    d_xy = z3.Q(0, 1)
+    d_yz = z3.Q(2, 3)
+    d_xz = z3.Q(1, 1)
+    _check_z3_sat([d_xz > d_xy + d_yz])
+
+    # 3. Factored SiftMax Lemma 4.1 real propagation envelope (<= 4 quadratic vars/check)
+    #    + Cone-RaBitQ alpha* dominance over SiftMax Eq. (9-10).
+    #    Factor r_s = a * b_s, r_u = a * b_u where a = sqrt(1 - theta^2), b_s = sqrt(1 - s^2).
+    theta, a, s, b_s = z3.Reals("theta a s b_s")
+    # 3a. Slope bound on -1 <= s <= theta <= 1: a * s <= theta * b_s
+    _prove_z3_unsat(
+        [
+            theta >= -1,
+            theta <= 1,
+            a >= 0,
+            a * a == 1 - theta * theta,
+            s >= -1,
+            s <= theta,
+            b_s >= 0,
+            b_s * b_s == 1 - s * s,
+            a * s > theta * b_s,
+        ]
+    )
+    # 3b. Factorized monotonicity identity: given b_s^2 - b_u^2 == u^2 - s^2 and a*(s+u) <= theta*(b_s+b_u),
+    #     theta*s + a*b_s <= theta*u + a*b_u (pure 4-var quadratic identity).
+    u, b_u, gap = z3.Reals("u b_u gap")
+    _prove_z3_unsat(
+        [
+            s <= u,
+            b_s >= 0,
+            b_u >= 0,
+            b_s + b_u > 0,
+            b_s * b_s - b_u * b_u == u * u - s * s,
+            gap == theta * (b_s + b_u) - a * (s + u),
+            gap >= 0,
+            theta * s + a * b_s > theta * u + a * b_u,
+        ]
+    )
+    m_c, cos_phi = z3.Reals("m_c cos_phi")
+    _prove_z3_unsat(
+        [
+            m_c > 0,
+            cos_phi >= -1,
+            cos_phi <= 1,
+            z3.Or(1 - cos_phi * cos_phi > 1, 1 + m_c * m_c <= 1),
+        ]
+    )
+
+    # 4. Factored Joint 4-channel BnB pruning monotonicity over R (3-var nonlinear + pure LRA).
+    w_ch, val_lo, val_hi = z3.Reals("w_ch val_lo val_hi")
+    _prove_z3_unsat([w_ch >= 0, val_lo <= val_hi, w_ch * val_lo > w_ch * val_hi])
+    ps, us, pe, le, px, lx, pm, um, tau_k = z3.Reals("ps us pe le px lx pm um tau_k")
+    _prove_z3_unsat(
+        [
+            ps <= us,
+            le <= pe,
+            lx <= px,
+            pm <= um,
+            us - le - lx + um < tau_k,
+            ps - pe - px + pm >= tau_k,
+        ]
+    )
+
+    # 5. SymPy/SciPy analytic bridges: alpha* vs SiftMax expected squared query-factor ratio & Bloom FPR.
+    m_sym, d_sym = sp.symbols("m d", positive=True)
+    ratio = sp.simplify((1 + m_sym**2) / (1 - 1 / d_sym))
+    assert float(ratio.subs({m_sym: sp.Rational(4, 5), d_sym: 96})) > 1.65
+
+    # Bloom-cone FPR analytic check: m=512 bits, s_d=48 predicates, optimal h*=7 -> p1 < 0.006.
+    m_bits, s_d, h_opt = 512.0, 48.0, 7
+    p1 = (1.0 - math.exp(-h_opt * s_d / m_bits)) ** h_opt
+    assert p1 < 0.006

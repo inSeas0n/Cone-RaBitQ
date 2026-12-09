@@ -8,7 +8,8 @@
  *     innerProductUpperBound, l2SqLowerBound.
  *   - Cone-axis projection: computeAlphaStarProjection, reconstructInnerProduct,
  *     reconstructL2Sq, ivfDoubleSidedDegrades, pythagoreanSplitGain.
- *   - Rotators: rotateWht3Mix3 (3 * 2^k, bit-exact at D=768), rotatePaddedFht (arbitrary D).
+ *   - Rotators: rotateWht3Mix3 (3 * 2^k, bit-exact at D=768), rotatePaddedFht (arbitrary D),
+ *     rotateKroneckerHadamard (52-add Half-Skew-Williamson H_12, Paley-II GF(9) H_20/C_10, H_{2^m}).
  *   - FastScan LUT6 WASM SIMD128 (unsigned u16 accumulation, overflow-free up to D=4096)
  *     + Progressive 1+1 Bipolar Plane-1 candidate refinement.
  */
@@ -54,7 +55,9 @@ function encodeSleb128(value) {
 }
 
 function encodeString(str) {
-  const utf8 = Buffer.from(str, "utf8");
+  const utf8 = globalThis.Buffer
+    ? globalThis.Buffer.from(str, "utf8")
+    : new globalThis.TextEncoder().encode(str);
   return [...encodeUleb128(utf8.length), ...utf8];
 }
 
@@ -153,8 +156,8 @@ export function sphericalWilsonInterval(rhoHat, w) {
   }
   const rad = w * Math.sqrt(disc);
   return {
-    lower: Math.max(-1.0, Math.min(1.0, (rhoHat - rad) / onePlusW2)),
-    upper: Math.max(-1.0, Math.min(1.0, (rhoHat + rad) / onePlusW2)),
+    lower: rhoHat <= -1.0 ? -1.0 : Math.max(-1.0, Math.min(1.0, (rhoHat - rad) / onePlusW2)),
+    upper: rhoHat >= 1.0 ? 1.0 : Math.max(-1.0, Math.min(1.0, (rhoHat + rad) / onePlusW2)),
   };
 }
 
@@ -339,21 +342,93 @@ export function pythagoreanSplitGain(weights, subMeans, parentMean) {
 }
 
 // ============================================================================
-// Orthogonal Rotators: WHT3+Mix3 (3 * 2^k) & PaddedFHT (arbitrary D)
+// Orthogonal Rotators: WHT3+Mix3 (3 * 2^k), PaddedFHT, & KroneckerHadamard
 // ============================================================================
 
 export function isPowerOfTwo(n) {
-  return Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
+  if (!Number.isSafeInteger(n) || n <= 0) return false;
+  if (n <= 0x40000000) return (n & (n - 1)) === 0;
+  let v = n;
+  while (v > 1) {
+    if (v % 2 !== 0) return false;
+    v /= 2;
+  }
+  return true;
 }
 
+const MAX_SAFE_POW2 = 4503599627370496; // 2^52 (largest exact power of 2 in Number.MAX_SAFE_INTEGER)
+
 export function nextPowerOfTwo(n) {
+  if (!Number.isFinite(n) || n <= 1) return 1;
+  if (n >= MAX_SAFE_POW2) return MAX_SAFE_POW2;
   let p = 1;
-  while (p < n) p <<= 1;
+  while (p < n) p *= 2;
   return p;
 }
 
 export function isWht3Mix3Dim(dims) {
-  return Number.isInteger(dims) && dims >= 6 && dims % 3 === 0 && isPowerOfTwo(dims / 3);
+  return Number.isSafeInteger(dims) && dims >= 6 && dims % 3 === 0 && isPowerOfTwo(dims / 3);
+}
+
+export function factorizeKroneckerHadamard(dims) {
+  const invalid = { k12: 0, k20: 0, k10: 0, pow2: 1, valid: false, exactFlatHadamard: false };
+  if (!Number.isSafeInteger(dims) || dims < 4 || dims % 4 !== 0) {
+    return invalid;
+  }
+  let rem = dims;
+  let a = 0;
+  let b = 0;
+  let c = 0;
+  while (rem % 2 === 0) {
+    rem /= 2;
+    a++;
+  }
+  while (rem % 3 === 0) {
+    rem /= 3;
+    b++;
+  }
+  while (rem % 5 === 0) {
+    rem /= 5;
+    c++;
+  }
+  if (rem !== 1 || a < 2 * b) {
+    return invalid;
+  }
+  const aRem = a - 2 * b;
+  if (aRem < c) {
+    return invalid;
+  }
+  const k20 = Math.min(c, aRem - c);
+  const k10 = c - k20;
+  const m = aRem - 2 * k20 - k10;
+  return {
+    k12: b,
+    k20,
+    k10,
+    pow2: 2 ** m,
+    valid: true,
+    exactFlatHadamard: k10 === 0,
+  };
+}
+
+export function isKroneckerHadamardDim(dims) {
+  return factorizeKroneckerHadamard(dims).valid;
+}
+
+export function isExactFlatHadamardDim(dims) {
+  return factorizeKroneckerHadamard(dims).exactFlatHadamard;
+}
+
+export function nextKroneckerHadamardDim(dims) {
+  if (!Number.isSafeInteger(dims) || dims <= 4) return 4;
+  if (isKroneckerHadamardDim(dims) && (dims <= 12 || dims % 8 === 0)) return dims;
+  if (dims >= MAX_SAFE_POW2) return MAX_SAFE_POW2;
+  const step = dims > 12 ? 8 : 4;
+  let cand = Math.ceil(dims / step) * step;
+  while (cand < MAX_SAFE_POW2 && !isKroneckerHadamardDim(cand)) {
+    cand += step;
+  }
+  return cand >= MAX_SAFE_POW2 ? MAX_SAFE_POW2 : cand;
 }
 
 export function generateRademacherSigns(count, seed = DEFAULT_ROT_SEED) {
@@ -472,6 +547,197 @@ export function rotatePaddedFht(vec, out = null, seed = DEFAULT_ROT_SEED) {
     fwhtPow2InPlace(scratch, 0, n);
   }
   for (let i = 0; i < n; i++) target[i] = scratch[i];
+  return target;
+}
+
+function fwhtPow2UnnormInPlace(buf, offset, n) {
+  for (let h = 1; h < n; h <<= 1) {
+    const step = h << 1;
+    for (let i = 0; i < n; i += step) {
+      const base = offset + i;
+      for (let j = 0; j < h; j++) {
+        const u = buf[base + j];
+        const v = buf[base + j + h];
+        buf[base + j] = u + v;
+        buf[base + j + h] = u - v;
+      }
+    }
+  }
+}
+
+function applyH12HswStrided(buf, total, stride) {
+  const chunk = 12 * stride;
+  for (let base = 0; base < total; base += chunk) {
+    for (let j = 0; j < stride; j++) {
+      const x0 = buf[base + j];
+      const x1 = buf[base + stride + j];
+      const x2 = buf[base + 2 * stride + j];
+      const x3 = buf[base + 3 * stride + j];
+      const x4 = buf[base + 4 * stride + j];
+      const x5 = buf[base + 5 * stride + j];
+      const x6 = buf[base + 6 * stride + j];
+      const x7 = buf[base + 7 * stride + j];
+      const x8 = buf[base + 8 * stride + j];
+      const x9 = buf[base + 9 * stride + j];
+      const x10 = buf[base + 10 * stride + j];
+      const x11 = buf[base + 11 * stride + j];
+
+      const sx0 = (x0 + x4) + x8;
+      const sx1 = (x1 + x5) + x9;
+      const sx2 = (x2 + x6) + x10;
+      const sx3 = (x3 + x7) + x11;
+
+      const a0 = sx0 + sx1;
+      const a1 = sx0 - sx1;
+      const b0 = sx2 + sx3;
+      const b1 = sx2 - sx3;
+
+      const h0 = 0.5 * (a0 + b0);
+      const h1 = -0.5 * (a1 + b1);
+      const h2 = 0.5 * (b1 - a1);
+      const h3 = 0.5 * (b0 - a0);
+
+      buf[base + j] = h0 - ((x1 + x2) + x3);
+      buf[base + stride + j] = h1 + ((x0 + x2) - x3);
+      buf[base + 2 * stride + j] = h2 + ((x0 - x1) + x3);
+      buf[base + 3 * stride + j] = h3 + ((x0 + x1) - x2);
+
+      buf[base + 4 * stride + j] = h0 - ((x5 + x6) + x7);
+      buf[base + 5 * stride + j] = h1 + ((x4 + x6) - x7);
+      buf[base + 6 * stride + j] = h2 + ((x4 - x5) + x7);
+      buf[base + 7 * stride + j] = h3 + ((x4 + x5) - x6);
+
+      buf[base + 8 * stride + j] = h0 - ((x9 + x10) + x11);
+      buf[base + 9 * stride + j] = h1 + ((x8 + x10) - x11);
+      buf[base + 10 * stride + j] = h2 + ((x8 - x9) + x11);
+      buf[base + 11 * stride + j] = h3 + ((x8 + x9) - x10);
+    }
+  }
+}
+
+const C10_SCRATCH_X = new Float64Array(10);
+const C10_SCRATCH_Y = new Float64Array(10);
+const H20_SCRATCH_U = new Float64Array(10);
+const H20_SCRATCH_W = new Float64Array(10);
+
+function applyC10Gf9Into(x, y) {
+  const r0 = (x[1] + x[2]) + x[3];
+  const r1 = (x[4] + x[5]) + x[6];
+  const r2 = (x[7] + x[8]) + x[9];
+  const s9 = (r0 + r1) + r2;
+
+  const c0 = (x[1] + x[4]) + x[7];
+  const c1 = (x[2] + x[5]) + x[8];
+  const c2 = (x[3] + x[6]) + x[9];
+
+  const t0 = x[0] - s9;
+  const p0 = t0 + 2.0 * r0;
+  const p1 = t0 + 2.0 * r1;
+  const p2 = t0 + 2.0 * r2;
+
+  const q0 = 2.0 * c0;
+  const q1 = 2.0 * c1;
+  const q2 = 2.0 * c2;
+
+  y[0] = s9;
+  y[1] = (p0 + q0) - 3.0 * x[1];
+  y[2] = (p0 + q1) - 3.0 * x[2];
+  y[3] = (p0 + q2) - 3.0 * x[3];
+  y[4] = (p1 + q0) - 3.0 * x[4];
+  y[5] = (p1 + q1) - 3.0 * x[5];
+  y[6] = (p1 + q2) - 3.0 * x[6];
+  y[7] = (p2 + q0) - 3.0 * x[7];
+  y[8] = (p2 + q1) - 3.0 * x[8];
+  y[9] = (p2 + q2) - 3.0 * x[9];
+}
+
+function applyC10Gf9Strided(buf, total, stride) {
+  const chunk = 10 * stride;
+  for (let base = 0; base < total; base += chunk) {
+    for (let j = 0; j < stride; j++) {
+      for (let k = 0; k < 10; k++) C10_SCRATCH_X[k] = buf[base + k * stride + j];
+      applyC10Gf9Into(C10_SCRATCH_X, C10_SCRATCH_Y);
+      for (let k = 0; k < 10; k++) buf[base + k * stride + j] = C10_SCRATCH_Y[k];
+    }
+  }
+}
+
+function applyH20Paley2Strided(buf, total, stride) {
+  const chunk = 20 * stride;
+  for (let base = 0; base < total; base += chunk) {
+    for (let j = 0; j < stride; j++) {
+      for (let k = 0; k < 10; k++) {
+        const a = buf[base + k * stride + j];
+        const b = buf[base + (k + 10) * stride + j];
+        H20_SCRATCH_U[k] = a + b;
+        H20_SCRATCH_W[k] = a - b;
+      }
+      applyC10Gf9Into(H20_SCRATCH_U, C10_SCRATCH_Y);
+      for (let k = 0; k < 10; k++) {
+        buf[base + k * stride + j] = C10_SCRATCH_Y[k] + H20_SCRATCH_W[k];
+      }
+      applyC10Gf9Into(H20_SCRATCH_W, C10_SCRATCH_Y);
+      for (let k = 0; k < 10; k++) {
+        buf[base + (k + 10) * stride + j] = C10_SCRATCH_Y[k] - H20_SCRATCH_U[k];
+      }
+    }
+  }
+}
+
+export function rotateKroneckerHadamard(vec, out = null, seed = DEFAULT_ROT_SEED) {
+  const dims = vec.length;
+  if (dims === 0) {
+    throw new RangeError("KroneckerHadamard requires dims > 0.");
+  }
+  const n = nextKroneckerHadamardDim(dims);
+  const plan = factorizeKroneckerHadamard(n);
+  const target = out ?? new Float64Array(n);
+  if (target.length < n) {
+    throw new RangeError(`Output buffer length ${target.length} < ${n}.`);
+  }
+  const signs = getCachedSigns(3 * n, seed);
+  const scratch = new Float64Array(n);
+  for (let i = 0; i < dims; i++) {
+    const v = Number(vec[i]);
+    scratch[i] = (Number.isFinite(v) ? v : 0.0) * signs[i];
+  }
+
+  let normSqRound = plan.pow2;
+  for (let i = 0; i < plan.k12; i++) normSqRound *= 3.0;
+  for (let i = 0; i < plan.k20; i++) normSqRound *= 20.0;
+  for (let i = 0; i < plan.k10; i++) normSqRound *= 9.0;
+  const finalScale = 1.0 / (normSqRound * Math.sqrt(normSqRound));
+
+  const applyRound = () => {
+    if (plan.pow2 > 1) {
+      for (let b = 0; b < n; b += plan.pow2) {
+        fwhtPow2UnnormInPlace(scratch, b, plan.pow2);
+      }
+    }
+    let stride = plan.pow2;
+    for (let t = 0; t < plan.k10; t++) {
+      applyC10Gf9Strided(scratch, n, stride);
+      stride *= 10;
+    }
+    for (let t = 0; t < plan.k12; t++) {
+      applyH12HswStrided(scratch, n, stride);
+      stride *= 12;
+    }
+    for (let t = 0; t < plan.k20; t++) {
+      applyH20Paley2Strided(scratch, n, stride);
+      stride *= 20;
+    }
+  };
+
+  applyRound();
+  for (let r = 1; r < 3; r++) {
+    const off = r * n;
+    for (let i = 0; i < n; i++) scratch[i] *= signs[off + i];
+    applyRound();
+  }
+  for (let i = 0; i < n; i++) {
+    target[i] = scratch[i] * finalScale;
+  }
   return target;
 }
 
@@ -693,14 +959,363 @@ function buildFastScanWasmBytes() {
   ]);
 }
 
+const Wasm = globalThis.WebAssembly;
 let compiledFastScanModule = null;
 try {
-  compiledFastScanModule = new WebAssembly.Module(buildFastScanWasmBytes());
+  compiledFastScanModule = Wasm ? new Wasm.Module(buildFastScanWasmBytes()) : null;
 } catch {
   compiledFastScanModule = null;
 }
 
 export const WASM_SIMD_AVAILABLE = compiledFastScanModule !== null;
+
+export function computeWorkspaceLayout(numBlocks, numGroups) {
+  const paddedN = numBlocks * BLOCK_SIZE;
+  const blocksBytes = numBlocks * numGroups * 16;
+  const lutBytes = numGroups * 16;
+  const floatsBytes = paddedN * 4;
+  const blocksOff = 0;
+  const lutOff = Math.ceil((blocksOff + blocksBytes) / 64) * 64;
+  const scalesOff = Math.ceil((lutOff + lutBytes) / 64) * 64;
+  const biasesOff = Math.ceil((scalesOff + floatsBytes) / 64) * 64;
+  const outOff = Math.ceil((biasesOff + floatsBytes) / 64) * 64;
+  const totalBytes = outOff + floatsBytes;
+  return {
+    paddedN,
+    blocksBytes,
+    lutBytes,
+    floatsBytes,
+    blocksOff,
+    lutOff,
+    scalesOff,
+    biasesOff,
+    outOff,
+    totalBytes,
+  };
+}
+
+/**
+ * Reusable persistent-memory WASM SIMD128 FastScan workspace.
+ *
+ * Keeps a single grow-only `WebAssembly.Memory` + `WebAssembly.Instance` alive across
+ * calls so repeated queries never pay per-call page zero-fill or instance creation.
+ * Calling `bindBlocks(blocks, scales, biases)` uploads corpus blocks/scales/biases ONCE
+ * so subsequent `scoreBound(lut, ...)` / `scoreBoundView(lut, ...)` calls only upload
+ * the 1-3 KiB query LUT.
+ */
+export class FastScanWasmWorkspace {
+  constructor(initialPages = 1) {
+    this._memory = null;
+    this._instance = null;
+    this._growCount = 0;
+    this._bound = null;
+    if (WASM_SIMD_AVAILABLE) {
+      const pages = Math.max(1, Math.trunc(initialPages));
+      this._memory = new Wasm.Memory({ initial: pages });
+      this._instance = new Wasm.Instance(compiledFastScanModule, {
+        env: { memory: this._memory },
+      });
+    }
+  }
+
+  get available() {
+    return this._instance !== null;
+  }
+
+  get byteCapacity() {
+    return this._memory ? this._memory.buffer.byteLength : 0;
+  }
+
+  get growCount() {
+    return this._growCount;
+  }
+
+  get isBound() {
+    return this._bound !== null;
+  }
+
+  get boundNumBlocks() {
+    return this._bound ? this._bound.numBlocks : 0;
+  }
+
+  get boundNumGroups() {
+    return this._bound ? this._bound.numGroups : 0;
+  }
+
+  _ensureCapacity(totalBytes) {
+    if (!this._memory) return;
+    const curBytes = this._memory.buffer.byteLength;
+    if (totalBytes <= curBytes) return;
+    const neededPages = Math.ceil(totalBytes / WASM_PAGE_BYTES);
+    const curPages = Math.floor(curBytes / WASM_PAGE_BYTES);
+    const delta = neededPages - curPages;
+    if (delta > 0) {
+      this._memory.grow(delta);
+      this._growCount += 1;
+    }
+  }
+
+  /**
+   * Bind corpus `blocks`, `scales`, and `biases` into persistent WASM linear memory
+   * once so repeated queries only upload the small query LUT (`numGroups * 16` bytes).
+   *
+   * `numBlocks` and `numGroups` are inferred from `scales.length / 32` and
+   * `blocks.length / (numBlocks * 16)` when omitted.
+   */
+  bindBlocks(blocks, scales, biases, numBlocks = null, numGroups = null) {
+    const resolvedBlocks =
+      numBlocks === null || numBlocks === undefined
+        ? Math.floor(scales.length / BLOCK_SIZE)
+        : Math.trunc(numBlocks);
+    if (resolvedBlocks < 0) {
+      throw new RangeError(`numBlocks must be non-negative, got ${resolvedBlocks}.`);
+    }
+    const paddedN = resolvedBlocks * BLOCK_SIZE;
+    if (scales.length < paddedN || biases.length < paddedN) {
+      throw new RangeError(
+        `scales/biases shorter than numBlocks * ${BLOCK_SIZE} (${paddedN}).`,
+      );
+    }
+    let resolvedGroups;
+    if (numGroups === null || numGroups === undefined) {
+      if (resolvedBlocks === 0) {
+        resolvedGroups = 0;
+      } else {
+        const denom = resolvedBlocks * 16;
+        if (blocks.length % denom !== 0) {
+          throw new RangeError(
+            `Cannot infer numGroups: blocks.length (${blocks.length}) is not divisible by numBlocks * 16 (${denom}).`,
+          );
+        }
+        resolvedGroups = blocks.length / denom;
+      }
+    } else {
+      resolvedGroups = Math.trunc(numGroups);
+      if (resolvedGroups < 0) {
+        throw new RangeError(`numGroups must be non-negative, got ${resolvedGroups}.`);
+      }
+      if (blocks.length < resolvedBlocks * resolvedGroups * 16) {
+        throw new RangeError(
+          `blocks shorter than numBlocks * numGroups * 16 (${resolvedBlocks * resolvedGroups * 16}).`,
+        );
+      }
+    }
+
+    const useWasm =
+      this._instance !== null &&
+      resolvedBlocks > 0 &&
+      resolvedGroups > 0 &&
+      resolvedGroups % 4 === 0 &&
+      resolvedGroups <= 1024;
+    const layout = computeWorkspaceLayout(resolvedBlocks, resolvedGroups);
+    let lutView = null;
+    let outView = null;
+    if (useWasm) {
+      this._ensureCapacity(layout.totalBytes);
+      const buf = this._memory.buffer;
+      new Uint8Array(buf, layout.blocksOff, layout.blocksBytes).set(
+        blocks.subarray(0, layout.blocksBytes),
+      );
+      new Float32Array(buf, layout.scalesOff, layout.paddedN).set(
+        scales.subarray(0, layout.paddedN),
+      );
+      new Float32Array(buf, layout.biasesOff, layout.paddedN).set(
+        biases.subarray(0, layout.paddedN),
+      );
+      lutView = new Uint8Array(buf, layout.lutOff, layout.lutBytes);
+      outView = new Float32Array(buf, layout.outOff, layout.paddedN);
+    }
+
+    this._bound = {
+      numBlocks: resolvedBlocks,
+      numGroups: resolvedGroups,
+      layout,
+      useWasm,
+      lutView,
+      outView,
+      blocks: useWasm ? null : blocks,
+      scales: useWasm ? null : scales,
+      biases: useWasm ? null : biases,
+    };
+    return this;
+  }
+
+  /**
+   * Score already-bound blocks and return a direct zero-copy Float32Array view into
+   * persistent WASM linear memory (valid until the next score call or memory growth).
+   */
+  scoreBoundView(lut, delta, loTotal, queryBias = 0.0, biasScale = 1.0) {
+    if (!this._bound) {
+      throw new Error("FastScanWasmWorkspace.scoreBoundView called before bindBlocks().");
+    }
+    const { numBlocks, numGroups, layout, useWasm, lutView, outView } = this._bound;
+    if (numBlocks <= 0) return new Float32Array(0);
+    if (layout.lutBytes > 0 && (!lut || lut.length < layout.lutBytes)) {
+      throw new RangeError(
+        `lut shorter than numGroups * 16 (${layout.lutBytes}), got ${lut ? lut.length : 0}.`,
+      );
+    }
+    if (!useWasm) {
+      return scoreBlocksScalar(
+        numBlocks,
+        numGroups,
+        this._bound.blocks,
+        lut,
+        this._bound.scales,
+        this._bound.biases,
+        new Float32Array(layout.paddedN),
+        delta,
+        loTotal,
+        queryBias,
+        biasScale,
+      );
+    }
+    lutView.set(lut.subarray(0, layout.lutBytes));
+    this._instance.exports.scoreBlocks(
+      numBlocks,
+      numGroups,
+      layout.blocksOff,
+      layout.lutOff,
+      layout.scalesOff,
+      layout.biasesOff,
+      layout.outOff,
+      Math.fround(delta),
+      Math.fround(loTotal),
+      Math.fround(queryBias),
+      Math.fround(biasScale),
+    );
+    return outView;
+  }
+
+  /**
+   * Score already-bound blocks uploading ONLY the query LUT. Copies into `out` when
+   * supplied, or returns a standalone `Float32Array` copy safe from aliasing across queries.
+   */
+  scoreBound(lut, delta, loTotal, queryBias = 0.0, biasScale = 1.0, out = null) {
+    if (!this._bound) {
+      throw new Error("FastScanWasmWorkspace.scoreBound called before bindBlocks().");
+    }
+    const { numBlocks, numGroups, layout, useWasm } = this._bound;
+    const dst = out ?? new Float32Array(layout.paddedN);
+    if (numBlocks <= 0) return dst;
+    if (layout.lutBytes > 0 && (!lut || lut.length < layout.lutBytes)) {
+      throw new RangeError(
+        `lut shorter than numGroups * 16 (${layout.lutBytes}), got ${lut ? lut.length : 0}.`,
+      );
+    }
+    if (!useWasm) {
+      return scoreBlocksScalar(
+        numBlocks,
+        numGroups,
+        this._bound.blocks,
+        lut,
+        this._bound.scales,
+        this._bound.biases,
+        dst,
+        delta,
+        loTotal,
+        queryBias,
+        biasScale,
+      );
+    }
+    const view = this.scoreBoundView(lut, delta, loTotal, queryBias, biasScale);
+    dst.set(view);
+    return dst;
+  }
+
+  /**
+   * One-shot scoring reusing this workspace's persistent WASM memory & instance.
+   * Invalidates any prior `bindBlocks()` state since linear memory is overwritten.
+   */
+  scoreBlocks(
+    numBlocks,
+    numGroups,
+    blocks,
+    lut,
+    scales,
+    biases,
+    delta,
+    loTotal,
+    queryBias = 0.0,
+    biasScale = 1.0,
+    out = null,
+  ) {
+    const paddedN = numBlocks * BLOCK_SIZE;
+    const dst = out ?? new Float32Array(Math.max(0, paddedN));
+    if (numBlocks <= 0) return dst;
+    const layout = computeWorkspaceLayout(numBlocks, numGroups);
+    if (numGroups > 0 && (!lut || lut.length < layout.lutBytes)) {
+      throw new RangeError(
+        `lut shorter than numGroups * 16 (${layout.lutBytes}), got ${lut ? lut.length : 0}.`,
+      );
+    }
+    if (numGroups > 0 && (!blocks || blocks.length < layout.blocksBytes)) {
+      throw new RangeError(
+        `blocks shorter than numBlocks * numGroups * 16 (${layout.blocksBytes}), got ${blocks ? blocks.length : 0}.`,
+      );
+    }
+    if (!scales || scales.length < layout.paddedN || !biases || biases.length < layout.paddedN) {
+      throw new RangeError(
+        `scales/biases shorter than numBlocks * ${BLOCK_SIZE} (${layout.paddedN}).`,
+      );
+    }
+    if (!this._instance || numGroups <= 0 || numGroups % 4 !== 0 || numGroups > 1024) {
+      return scoreBlocksScalar(
+        numBlocks,
+        numGroups,
+        blocks,
+        lut,
+        scales,
+        biases,
+        dst,
+        delta,
+        loTotal,
+        queryBias,
+        biasScale,
+      );
+    }
+    this._bound = null;
+    this._ensureCapacity(layout.totalBytes);
+    const buf = this._memory.buffer;
+    new Uint8Array(buf, layout.blocksOff, layout.blocksBytes).set(
+      blocks.subarray(0, layout.blocksBytes),
+    );
+    new Uint8Array(buf, layout.lutOff, layout.lutBytes).set(
+      lut.subarray(0, layout.lutBytes),
+    );
+    new Float32Array(buf, layout.scalesOff, layout.paddedN).set(
+      scales.subarray(0, layout.paddedN),
+    );
+    new Float32Array(buf, layout.biasesOff, layout.paddedN).set(
+      biases.subarray(0, layout.paddedN),
+    );
+
+    this._instance.exports.scoreBlocks(
+      numBlocks,
+      numGroups,
+      layout.blocksOff,
+      layout.lutOff,
+      layout.scalesOff,
+      layout.biasesOff,
+      layout.outOff,
+      Math.fround(delta),
+      Math.fround(loTotal),
+      Math.fround(queryBias),
+      Math.fround(biasScale),
+    );
+    dst.set(new Float32Array(buf, layout.outOff, layout.paddedN));
+    return dst;
+  }
+}
+
+let sharedFastScanWorkspace = null;
+
+function getSharedFastScanWorkspace() {
+  if (sharedFastScanWorkspace === null) {
+    sharedFastScanWorkspace = new FastScanWasmWorkspace(1);
+  }
+  return sharedFastScanWorkspace;
+}
 
 export function scoreBlocksScalar(
   numBlocks,
@@ -756,59 +1371,21 @@ export function scoreBlocksWasm(
   loTotal,
   queryBias = 0.0,
   biasScale = 1.0,
+  out = null,
 ) {
-  const paddedN = numBlocks * BLOCK_SIZE;
-  const out = new Float32Array(paddedN);
-  if (numBlocks <= 0) return out;
-  if (!WASM_SIMD_AVAILABLE || numGroups % 4 !== 0 || numGroups > 1024) {
-    return scoreBlocksScalar(
-      numBlocks,
-      numGroups,
-      blocks,
-      lut,
-      scales,
-      biases,
-      out,
-      delta,
-      loTotal,
-      queryBias,
-      biasScale,
-    );
-  }
-  const blocksBytes = numBlocks * numGroups * 16;
-  const lutBytes = numGroups * 16;
-  const floatsBytes = paddedN * 4;
-  const blocksOff = 0;
-  const lutOff = blocksOff + blocksBytes;
-  const scalesOff = (lutOff + lutBytes + 15) & ~15;
-  const biasesOff = scalesOff + floatsBytes;
-  const outOff = biasesOff + floatsBytes;
-  const totalBytes = outOff + floatsBytes;
-
-  const pages = Math.max(1, Math.ceil(totalBytes / WASM_PAGE_BYTES));
-  const memory = new WebAssembly.Memory({ initial: pages });
-  const instance = new WebAssembly.Instance(compiledFastScanModule, { env: { memory } });
-  const buf = memory.buffer;
-  new Uint8Array(buf, blocksOff, blocksBytes).set(blocks.subarray(0, blocksBytes));
-  new Uint8Array(buf, lutOff, lutBytes).set(lut.subarray(0, lutBytes));
-  new Float32Array(buf, scalesOff, paddedN).set(scales.subarray(0, paddedN));
-  new Float32Array(buf, biasesOff, paddedN).set(biases.subarray(0, paddedN));
-
-  instance.exports.scoreBlocks(
+  return getSharedFastScanWorkspace().scoreBlocks(
     numBlocks,
     numGroups,
-    blocksOff,
-    lutOff,
-    scalesOff,
-    biasesOff,
-    outOff,
-    Math.fround(delta),
-    Math.fround(loTotal),
-    Math.fround(queryBias),
-    Math.fround(biasScale),
+    blocks,
+    lut,
+    scales,
+    biases,
+    delta,
+    loTotal,
+    queryBias,
+    biasScale,
+    out,
   );
-  out.set(new Float32Array(buf, outOff, paddedN));
-  return out;
 }
 
 export function scorePlane1Candidates(

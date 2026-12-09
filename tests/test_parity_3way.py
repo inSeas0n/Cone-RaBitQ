@@ -231,10 +231,20 @@ process.stdout.write(JSON.stringify({
 @pytest.mark.parametrize(
     ("dims", "kind"),
     [
+        (200, cone_rabitq.RotatorKind.KroneckerHadamard),
         (384, cone_rabitq.RotatorKind.Wht3Mix3),
+        (384, cone_rabitq.RotatorKind.KroneckerHadamard),
+        (400, cone_rabitq.RotatorKind.KroneckerHadamard),
+        (700, cone_rabitq.RotatorKind.KroneckerHadamard),
         (768, cone_rabitq.RotatorKind.Wht3Mix3),
+        (768, cone_rabitq.RotatorKind.KroneckerHadamard),
+        (800, cone_rabitq.RotatorKind.KroneckerHadamard),
         (960, cone_rabitq.RotatorKind.PaddedFht),
+        (960, cone_rabitq.RotatorKind.KroneckerHadamard),
+        (1152, cone_rabitq.RotatorKind.KroneckerHadamard),
+        (1280, cone_rabitq.RotatorKind.KroneckerHadamard),
         (3072, cone_rabitq.RotatorKind.Wht3Mix3),
+        (3072, cone_rabitq.RotatorKind.KroneckerHadamard),
         (4096, cone_rabitq.RotatorKind.PaddedFht),
     ],
 )
@@ -308,9 +318,11 @@ const inp = JSON.parse(fs.readFileSync(0, "utf8"));
 const mod = await import(inp.modUrl);
 
 const qProj = Float32Array.from(inp.qProj);
-const qRot = inp.isWht
+const qRot = inp.rotKind === "wht"
   ? mod.rotateWht3Mix3(qProj, undefined, inp.seed)
-  : mod.rotatePaddedFht(qProj, null, inp.seed);
+  : inp.rotKind === "kh"
+    ? mod.rotateKroneckerHadamard(qProj, null, inp.seed)
+    : mod.rotatePaddedFht(qProj, null, inp.seed);
 const lutInfo = mod.buildLut6(qRot);
 const blocks = Uint8Array.from(inp.blocks);
 const scales1 = Float32Array.from(inp.scales1);
@@ -346,7 +358,13 @@ process.stdout.write(JSON.stringify({
         js_script,
         {
             "modUrl": JS_MODULE.as_uri(),
-            "isWht": kind == cone_rabitq.RotatorKind.Wht3Mix3,
+            "rotKind": (
+                "wht"
+                if kind == cone_rabitq.RotatorKind.Wht3Mix3
+                else "kh"
+                if kind == cone_rabitq.RotatorKind.KroneckerHadamard
+                else "fht"
+            ),
             "seed": cone_rabitq.DEFAULT_ROT_SEED,
             "qProj": proj["q_proj"].tolist(),
             "numBlocks": enc["num_blocks"],
@@ -363,11 +381,108 @@ process.stdout.write(JSON.stringify({
         },
     )
 
-    # Bit-exact / near-machine-epsilon parity across C++20 SIMD <-> C++20 Scalar <-> JS/WASM!
-    assert float(np.max(np.abs(q_rot - np.array(js_out["qRot"], dtype=np.float64)))) < 1e-12
+    # Bit-exact 0.0-ULP parity across C++20 SIMD <-> C++20 Scalar <-> JS/WASM for ALL fast rotators!
+    js_q_rot = np.array(js_out["qRot"], dtype=np.float64)
+    assert float(np.max(np.abs(q_rot - js_q_rot))) == 0.0
     assert np.array_equal(lut_info["lut"], np.array(js_out["lut"], dtype=np.uint8))
     js_wasm_arr = np.array(js_out["sWasm"], dtype=np.float32)
     js_scalar_arr = np.array(js_out["sJsScalar"], dtype=np.float32)
     assert float(np.max(np.abs(js_wasm_arr - js_scalar_arr))) == 0.0
     assert float(np.max(np.abs(s_simd - js_wasm_arr))) == 0.0
     assert float(np.max(np.abs(s2_cpp - np.array(js_out["s2Js"], dtype=np.float32)))) == 0.0
+
+
+def test_edge_cases_bit_plane2_alignment_and_extreme_float_parity() -> None:
+    """Verify bit_plane2 rejects non-mult-8 dims (<=12: 4, 12), pads >12 (20->24, 100->120) to mult-8, and wide-exponent/extreme floats match JS at 0.0 ULP."""
+    for d in (4, 12):
+        rot = cone_rabitq.Rotator(d, cone_rabitq.RotatorKind.KroneckerHadamard)
+        mu = np.zeros(d, dtype=np.float32)
+        for n in (0, 2):
+            with pytest.raises(ValueError, match="multiple of 8"):
+                cone_rabitq.encode_1bit_batch(
+                    np.zeros((n, d), dtype=np.float32), mu, rot, bit_plane2=True
+                )
+    for d, expected_pad in ((20, 24), (100, 120)):
+        rot = cone_rabitq.Rotator(d, cone_rabitq.RotatorKind.KroneckerHadamard)
+        assert rot.padded_dims == expected_pad
+        mu = np.zeros(d, dtype=np.float32)
+        enc = cone_rabitq.encode_1bit_batch(
+            np.ones((2, d), dtype=np.float32), mu, rot, bit_plane2=True
+        )
+        assert enc["padded_dims"] == expected_pad
+        assert len(enc["plane1"]) == 2 * (expected_pad // 8)
+
+    # Wide-exponent FMA counterexamples + -0.0f / denorm_min / FLT_MAX / NaN / +-Inf tiled across
+    # EVERY chunk and ALL offsets 0..19 (exercising pack8x2/store8x2 lanes and AVX2 remainders),
+    # verified by raw IEEE-754 bit patterns (including -0.0 sign bits) across C++ SIMD vs JS.
+    probe_dims = (20, 100, 200, 400, 768, 800, 960, 1000)
+    patterns = np.array(
+        [
+            1.0,
+            1.0 / 3.0,
+            1.0000001,
+            -0.33333334,
+            1e-10,
+            7.1234567e-12,
+            0.31415927,
+            -2.7182818e-9,
+            -0.0,
+            1.4e-45,
+            np.nan,
+            np.inf,
+            -np.inf,
+            np.float32(np.finfo(np.float32).max) * np.float32(1e-4),
+            -np.finfo(np.float32).tiny,
+            0.99999994,
+            -1.7320508,
+            1.4142135,
+            -0.57735026,
+            3.1415927,
+        ],
+        dtype=np.float32,
+    )
+    payload_vecs: dict[str, list[int]] = {}
+    py_kh: dict[str, np.ndarray] = {}
+    for d in probe_dims:
+        idx = (np.arange(d) + (np.arange(d) // 20) * 3) % len(patterns)
+        v = np.ascontiguousarray(patterns[idx], dtype=np.float32)
+        if d == 200:
+            v[11] = np.finfo(np.float32).max
+        # Encode raw uint32 bit patterns so JSON round-trips NaN/Inf/-0.0f exactly into JS Float32Array.
+        payload_vecs[str(d)] = v.view(np.uint32).tolist()
+        py_kh[str(d)] = cone_rabitq.Rotator(
+            d, cone_rabitq.RotatorKind.KroneckerHadamard
+        ).rotate_double(v)
+
+    neg_zero_400 = np.full(400, np.float32(-0.0), dtype=np.float32)
+    payload_vecs["400_neg0"] = neg_zero_400.view(np.uint32).tolist()
+    py_kh["400_neg0"] = cone_rabitq.Rotator(
+        400, cone_rabitq.RotatorKind.KroneckerHadamard
+    ).rotate_double(neg_zero_400)
+
+    wht_vec = np.array(payload_vecs["768"], dtype=np.uint32).view(np.float32)
+    py_wht768 = cone_rabitq.Rotator(768, cone_rabitq.RotatorKind.Wht3Mix3).rotate_double(wht_vec)
+
+    js_script = r"""
+import fs from "node:fs";
+const inp = JSON.parse(fs.readFileSync(0, "utf8"));
+const mod = await import(inp.modUrl);
+const f64ToU32 = (arr) => Array.from(new Uint32Array(arr.buffer, arr.byteOffset, arr.byteLength / 4));
+const khBits = {};
+for (const [key, bits] of Object.entries(inp.vecs)) {
+  const u32 = Uint32Array.from(bits);
+  const f32 = new Float32Array(u32.buffer);
+  khBits[key] = f64ToU32(mod.rotateKroneckerHadamard(f32));
+}
+const f32_768 = new Float32Array(Uint32Array.from(inp.vecs["768"]).buffer);
+const wht768Bits = f64ToU32(mod.rotateWht3Mix3(f32_768));
+process.stdout.write(JSON.stringify({ khBits, wht768Bits }));
+"""
+    js_out = _run_node_json(js_script, {"modUrl": JS_MODULE.as_uri(), "vecs": payload_vecs})
+    for key, py_arr in py_kh.items():
+        js_u32 = np.array(js_out["khBits"][key], dtype=np.uint32)
+        py_c = np.ascontiguousarray(py_arr, dtype=np.float64)
+        assert np.all(np.isfinite(py_c))
+        assert np.array_equal(py_c.view(np.uint32), js_u32), f"Bit mismatch for {key}"
+    py_wht_c = np.ascontiguousarray(py_wht768, dtype=np.float64)
+    assert np.array_equal(py_wht_c.view(np.uint32), np.array(js_out["wht768Bits"], dtype=np.uint32))

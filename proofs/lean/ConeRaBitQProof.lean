@@ -22,6 +22,14 @@
     * Corollary 1 (Monotone FastScan B_L-Bit LUT Perturbation Propagation):
         - `wilson_upper_monotone_int`
         - `wilson_lut_perturbation_sound`
+    * Zero-Padding Kronecker-Hadamard Butterflies & Mix3 Spectral Leak Certificates:
+        - `h12_hsw_orthogonality` (52-add Half-Skew-Williamson H_12 exact norm preservation)
+        - `h12_hsw_inner_product` (exact inner-product preservation of 52-add H_12)
+        - `h12_hsw_flat_and_block_balanced` (all 144 H_12 entries +-1 & exact (4,4,4) block energy)
+        - `mix3_orthogonality`, `wht3_mix3_leak_eigenvalue`, & `wht3_mix3_two_round_anisotropy` (derived from mix3Hom3: -1/3 eigenvalue & 11/27 vs 8/27 leak)
+        - `h12_zero_block_leak` (derived directly from h12Hsw2 basis columns: lambda_2 = 0 on Round 1)
+        - `c10_gf9_orthogonality`, `c10_gf9_symmetric`, & `c10_gf9_conference_entries` (51-op GF(9) C_10)
+        - `h20_paley2_orthogonality` & `h20_paley2_flat_entries` (142-op Paley-II GF(9) H_20, all 400 entries +-1)
 -/
 
 -- ============================================================================
@@ -331,11 +339,365 @@ theorem wilson_lut_perturbation_sound (R g shat s_lut eta r_hat r_hi : Int)
     R * shat + g * r_hat ≤ R * (s_lut + eta) + g * r_hi :=
   wilson_upper_monotone_int R g shat (s_lut + eta) r_hat r_hi hR hg hpert hcap hrh hrhi hrh_eq hrhi_eq
 
+-- ============================================================================
+-- Zero-Padding Kronecker-Hadamard Butterflies & Mix3 Spectral Leak Certificates
+-- ============================================================================
+
+/-- 12-dimensional integer vector for exact kernel verification of the 52-add H_12 butterfly. -/
+structure Vec12 where
+  x0 : Int
+  x1 : Int
+  x2 : Int
+  x3 : Int
+  x4 : Int
+  x5 : Int
+  x6 : Int
+  x7 : Int
+  x8 : Int
+  x9 : Int
+  x10 : Int
+  x11 : Int
+
+def dot12 (a b : Vec12) : Int :=
+  a.x0 * b.x0 + a.x1 * b.x1 + a.x2 * b.x2 + a.x3 * b.x3 +
+  a.x4 * b.x4 + a.x5 * b.x5 + a.x6 * b.x6 + a.x7 * b.x7 +
+  a.x8 * b.x8 + a.x9 * b.x9 + a.x10 * b.x10 + a.x11 * b.x11
+
+def normSq12 (a : Vec12) : Int := dot12 a a
+
+def add12 (a b : Vec12) : Vec12 :=
+  ⟨a.x0 + b.x0, a.x1 + b.x1, a.x2 + b.x2, a.x3 + b.x3,
+   a.x4 + b.x4, a.x5 + b.x5, a.x6 + b.x6, a.x7 + b.x7,
+   a.x8 + b.x8, a.x9 + b.x9, a.x10 + b.x10, a.x11 + b.x11⟩
+
+/-- Homogenized 52-add Half-Skew-Williamson H_12 butterfly (= 2 * HSW(v) = H_12^{perm} * v). -/
+def h12Hsw2 (v : Vec12) : Vec12 :=
+  let sx0 := v.x0 + v.x4 + v.x8
+  let sx1 := v.x1 + v.x5 + v.x9
+  let sx2 := v.x2 + v.x6 + v.x10
+  let sx3 := v.x3 + v.x7 + v.x11
+  let a0 := sx0 + sx1
+  let a1 := sx0 - sx1
+  let b0 := sx2 + sx3
+  let b1 := sx2 - sx3
+  let w0 := a0 + b0
+  let w1 := -(a1 + b1)
+  let w2 := b1 - a1
+  let w3 := b0 - a0
+  ⟨w0 - 2 * (v.x1 + v.x2 + v.x3),
+   w1 + 2 * (v.x0 + v.x2 - v.x3),
+   w2 + 2 * (v.x0 - v.x1 + v.x3),
+   w3 + 2 * (v.x0 + v.x1 - v.x2),
+   w0 - 2 * (v.x5 + v.x6 + v.x7),
+   w1 + 2 * (v.x4 + v.x6 - v.x7),
+   w2 + 2 * (v.x4 - v.x5 + v.x7),
+   w3 + 2 * (v.x4 + v.x5 - v.x6),
+   w0 - 2 * (v.x9 + v.x10 + v.x11),
+   w1 + 2 * (v.x8 + v.x10 - v.x11),
+   w2 + 2 * (v.x8 - v.x9 + v.x11),
+   w3 + 2 * (v.x8 + v.x9 - v.x10)⟩
+
+/-- Exact norm preservation of the 52-add Half-Skew-Williamson H_12 butterfly:
+    ||2 * HSW(v)||^2 = 12 * ||v||^2 for all v in Z^12. -/
+theorem h12_hsw_orthogonality (v : Vec12) :
+    normSq12 (h12Hsw2 v) = 12 * normSq12 v := by
+  cases v
+  dsimp only [normSq12, dot12, h12Hsw2]
+  grind
+
+theorem h12_hsw_linear (a b : Vec12) :
+    h12Hsw2 (add12 a b) = add12 (h12Hsw2 a) (h12Hsw2 b) := by
+  cases a; cases b
+  dsimp only [h12Hsw2, add12]
+  congr 1 <;> grind
+
+theorem dot12_polar (a b : Vec12) :
+    normSq12 (add12 a b) = normSq12 a + normSq12 b + 2 * dot12 a b := by
+  cases a; cases b
+  dsimp only [normSq12, dot12, add12]
+  grind
+
+/-- Exact inner-product preservation of the 52-add Half-Skew-Williamson H_12 butterfly:
+    <2 * HSW(a), 2 * HSW(b)> = 12 * <a, b> for all a, b in Z^12. -/
+theorem h12_hsw_inner_product (a b : Vec12) :
+    dot12 (h12Hsw2 a) (h12Hsw2 b) = 12 * dot12 a b := by
+  have hlin := h12_hsw_linear a b
+  have hsum := h12_hsw_orthogonality (add12 a b)
+  rw [hlin] at hsum
+  have hp1 := dot12_polar (h12Hsw2 a) (h12Hsw2 b)
+  have hp2 := dot12_polar a b
+  have ha := h12_hsw_orthogonality a
+  have hb := h12_hsw_orthogonality b
+  omega
+
+def basis12 (j : Fin 12) : Vec12 :=
+  match j.val with
+  | 0  => ⟨1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+  | 1  => ⟨0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+  | 2  => ⟨0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+  | 3  => ⟨0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0⟩
+  | 4  => ⟨0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0⟩
+  | 5  => ⟨0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0⟩
+  | 6  => ⟨0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0⟩
+  | 7  => ⟨0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0⟩
+  | 8  => ⟨0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0⟩
+  | 9  => ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0⟩
+  | 10 => ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0⟩
+  | _  => ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1⟩
+
+def allUnitSq12 (v : Vec12) : Prop :=
+  v.x0 * v.x0 = 1 ∧ v.x1 * v.x1 = 1 ∧ v.x2 * v.x2 = 1 ∧ v.x3 * v.x3 = 1 ∧
+  v.x4 * v.x4 = 1 ∧ v.x5 * v.x5 = 1 ∧ v.x6 * v.x6 = 1 ∧ v.x7 * v.x7 = 1 ∧
+  v.x8 * v.x8 = 1 ∧ v.x9 * v.x9 = 1 ∧ v.x10 * v.x10 = 1 ∧ v.x11 * v.x11 = 1
+
+def blockEnergies12 (v : Vec12) : Int × Int × Int :=
+  (v.x0 * v.x0 + v.x1 * v.x1 + v.x2 * v.x2 + v.x3 * v.x3,
+   v.x4 * v.x4 + v.x5 * v.x5 + v.x6 * v.x6 + v.x7 * v.x7,
+   v.x8 * v.x8 + v.x9 * v.x9 + v.x10 * v.x10 + v.x11 * v.x11)
+
+/-- Exact flatness (all 144 entries +-1) and exact (4, 4, 4) single-round 3-block energy
+    balance proved directly on every canonical basis column of `h12Hsw2`. -/
+theorem h12_hsw_flat_and_block_balanced (j : Fin 12) :
+    allUnitSq12 (h12Hsw2 (basis12 j)) ∧ blockEnergies12 (h12Hsw2 (basis12 j)) = (4, 4, 4) := by
+  rcases j with ⟨k, hk⟩
+  match k with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 =>
+    simp [basis12, h12Hsw2, allUnitSq12, blockEnergies12]
+  | n + 12 => omega
+
+/-- 3-dimensional integer vector for exact kernel derivation of Mix3 spectral leak. -/
+structure Vec3 where
+  x0 : Int
+  x1 : Int
+  x2 : Int
+
+def normSq3 (v : Vec3) : Int := v.x0 * v.x0 + v.x1 * v.x1 + v.x2 * v.x2
+
+/-- Homogenized 3x3 Householder Mix3 = 3 * ((2/3) J_3 - I_3). -/
+def mix3Hom3 (v : Vec3) : Vec3 :=
+  let s := 2 * (v.x0 + v.x1 + v.x2)
+  ⟨s - 3 * v.x0, s - 3 * v.x1, s - 3 * v.x2⟩
+
+theorem mix3_orthogonality (v : Vec3) : normSq3 (mix3Hom3 v) = 9 * normSq3 v := by
+  cases v
+  dsimp only [normSq3, mix3Hom3]
+  grind
+
+def mix3EnergyStep (e0 e1 e2 : Int) : Int × Int × Int :=
+  let c0 := mix3Hom3 ⟨1, 0, 0⟩
+  let c1 := mix3Hom3 ⟨0, 1, 0⟩
+  let c2 := mix3Hom3 ⟨0, 0, 1⟩
+  (c0.x0 * c0.x0 * e0 + c1.x0 * c1.x0 * e1 + c2.x0 * c2.x0 * e2,
+   c0.x1 * c0.x1 * e0 + c1.x1 * c1.x1 * e1 + c2.x1 * c2.x1 * e2,
+   c0.x2 * c0.x2 * e0 + c1.x2 * c1.x2 * e1 + c2.x2 * c2.x2 * e2)
+
+/-- Exact (-1/3) spectral eigenvalue of WHT3+Mix3's 3x3 Householder energy Markov matrix
+    derived directly from `mix3Hom3`: deviations 3*e_k - E contract by -1/3 per Mix3 round. -/
+theorem wht3_mix3_leak_eigenvalue (e0 e1 e2 : Int) :
+    let E := e0 + e1 + e2
+    let step := mix3EnergyStep e0 e1 e2
+    let e0' := step.1
+    let e1' := step.2.1
+    let e2' := step.2.2
+    (3 * e0' - 9 * E = -3 * (3 * e0 - E)) ∧
+    (3 * e1' - 9 * E = -3 * (3 * e1 - E)) ∧
+    (3 * e2' - 9 * E = -3 * (3 * e2 - E)) ∧
+    (e0' + e1' + e2' = 9 * E) := by
+  dsimp only [mix3EnergyStep, mix3Hom3]
+  grind
+
+theorem wht3_mix3_two_round_anisotropy :
+    let r1 := mix3EnergyStep 1 0 0
+    let r2 := mix3EnergyStep r1.1 r1.2.1 r1.2.2
+    r2.1 = 33 ∧ r2.2.1 = 24 ∧ r2.2.2 = 24 ∧ r2.1 + r2.2.1 + r2.2.2 = 81 := by
+  decide
+
+/-- Block-energy transfer step of `h12Hsw2` summed directly over the 4 canonical basis columns
+    of each input block (total weight 4 * 12 = 48). -/
+def h12BlockEnergyStep (e0 e1 e2 : Int) : Int × Int × Int :=
+  let sumBlk (b0 b1 b2 b3 : Vec12) : Int × Int × Int :=
+    let t0 := blockEnergies12 (h12Hsw2 b0)
+    let t1 := blockEnergies12 (h12Hsw2 b1)
+    let t2 := blockEnergies12 (h12Hsw2 b2)
+    let t3 := blockEnergies12 (h12Hsw2 b3)
+    (t0.1 + t1.1 + t2.1 + t3.1,
+     t0.2.1 + t1.2.1 + t2.2.1 + t3.2.1,
+     t0.2.2 + t1.2.2 + t2.2.2 + t3.2.2)
+  let c0 := sumBlk (basis12 ⟨0, by decide⟩) (basis12 ⟨1, by decide⟩)
+                   (basis12 ⟨2, by decide⟩) (basis12 ⟨3, by decide⟩)
+  let c1 := sumBlk (basis12 ⟨4, by decide⟩) (basis12 ⟨5, by decide⟩)
+                   (basis12 ⟨6, by decide⟩) (basis12 ⟨7, by decide⟩)
+  let c2 := sumBlk (basis12 ⟨8, by decide⟩) (basis12 ⟨9, by decide⟩)
+                   (basis12 ⟨10, by decide⟩) (basis12 ⟨11, by decide⟩)
+  (c0.1 * e0 + c1.1 * e1 + c2.1 * e2,
+   c0.2.1 * e0 + c1.2.1 * e1 + c2.2.1 * e2,
+   c0.2.2 * e0 + c1.2.2 * e1 + c2.2.2 * e2)
+
+/-- Exact lambda_2 = 0 single-round 3-block energy balance derived directly from `h12Hsw2`:
+    collapses arbitrary input block energies (e0, e1, e2) to exact (1/3, 1/3, 1/3) on Round 1. -/
+theorem h12_zero_block_leak (e0 e1 e2 : Int) :
+    let E := e0 + e1 + e2
+    let step := h12BlockEnergyStep e0 e1 e2
+    (3 * step.1 - 48 * E = 0) ∧
+    (3 * step.2.1 - 48 * E = 0) ∧
+    (3 * step.2.2 - 48 * E = 0) ∧
+    (step.1 + step.2.1 + step.2.2 = 48 * E) := by
+  dsimp only [h12BlockEnergyStep, basis12, h12Hsw2, blockEnergies12]
+  grind
+
+/-- 10-dimensional integer vector for exact kernel verification of GF(9) C_10 and Paley-II H_20. -/
+structure Vec10 where
+  x0 : Int
+  x1 : Int
+  x2 : Int
+  x3 : Int
+  x4 : Int
+  x5 : Int
+  x6 : Int
+  x7 : Int
+  x8 : Int
+  x9 : Int
+
+def dot10 (a b : Vec10) : Int :=
+  a.x0 * b.x0 + a.x1 * b.x1 + a.x2 * b.x2 + a.x3 * b.x3 + a.x4 * b.x4 +
+  a.x5 * b.x5 + a.x6 * b.x6 + a.x7 * b.x7 + a.x8 * b.x8 + a.x9 * b.x9
+
+def normSq10 (a : Vec10) : Int := dot10 a a
+
+def add10 (a b : Vec10) : Vec10 :=
+  ⟨a.x0 + b.x0, a.x1 + b.x1, a.x2 + b.x2, a.x3 + b.x3, a.x4 + b.x4,
+   a.x5 + b.x5, a.x6 + b.x6, a.x7 + b.x7, a.x8 + b.x8, a.x9 + b.x9⟩
+
+def sub10 (a b : Vec10) : Vec10 :=
+  ⟨a.x0 - b.x0, a.x1 - b.x1, a.x2 - b.x2, a.x3 - b.x3, a.x4 - b.x4,
+   a.x5 - b.x5, a.x6 - b.x6, a.x7 - b.x7, a.x8 - b.x8, a.x9 - b.x9⟩
+
+/-- 51-op (42 adds/subs + 9 muls-by-3) GF(9) = F_3 x F_3 Kronecker-factored C_10 conference butterfly. -/
+def c10Gf9 (v : Vec10) : Vec10 :=
+  let r0 := v.x1 + v.x2 + v.x3
+  let r1 := v.x4 + v.x5 + v.x6
+  let r2 := v.x7 + v.x8 + v.x9
+  let s9 := r0 + r1 + r2
+  let c0 := v.x1 + v.x4 + v.x7
+  let c1 := v.x2 + v.x5 + v.x8
+  let c2 := v.x3 + v.x6 + v.x9
+  let t0 := v.x0 - s9
+  let p0 := t0 + 2 * r0
+  let p1 := t0 + 2 * r1
+  let p2 := t0 + 2 * r2
+  let q0 := 2 * c0
+  let q1 := 2 * c1
+  let q2 := 2 * c2
+  ⟨s9,
+   p0 + q0 - 3 * v.x1, p0 + q1 - 3 * v.x2, p0 + q2 - 3 * v.x3,
+   p1 + q0 - 3 * v.x4, p1 + q1 - 3 * v.x5, p1 + q2 - 3 * v.x6,
+   p2 + q0 - 3 * v.x7, p2 + q1 - 3 * v.x8, p2 + q2 - 3 * v.x9⟩
+
+/-- Exact norm preservation of the 51-op (42 adds/subs + 9 muls-by-3) GF(9) C_10 conference butterfly:
+    ||C_10(v)||^2 = 9 * ||v||^2 for all v in Z^10. -/
+theorem c10_gf9_orthogonality (v : Vec10) :
+    normSq10 (c10Gf9 v) = 9 * normSq10 v := by
+  cases v
+  dsimp only [normSq10, dot10, c10Gf9]
+  grind
+
+/-- Exact symmetry of C_10: <C_10(a), b> = <a, C_10(b)> for all a, b in Z^10. -/
+theorem c10_gf9_symmetric (a b : Vec10) :
+    dot10 (c10Gf9 a) b = dot10 a (c10Gf9 b) := by
+  cases a; cases b
+  dsimp only [dot10, c10Gf9]
+  grind
+
+theorem dot10_add_sub_identities (u w : Vec10) :
+    normSq10 (add10 u w) = normSq10 u + normSq10 w + 2 * dot10 u w ∧
+    normSq10 (sub10 u w) = normSq10 u + normSq10 w - 2 * dot10 u w := by
+  cases u; cases w
+  dsimp only [normSq10, dot10, add10, sub10]
+  constructor <;> grind
+
+def zero10 : Vec10 := ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+
+def basis10 (j : Fin 10) : Vec10 :=
+  match j.val with
+  | 0 => ⟨1, 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+  | 1 => ⟨0, 1, 0, 0, 0, 0, 0, 0, 0, 0⟩
+  | 2 => ⟨0, 0, 1, 0, 0, 0, 0, 0, 0, 0⟩
+  | 3 => ⟨0, 0, 0, 1, 0, 0, 0, 0, 0, 0⟩
+  | 4 => ⟨0, 0, 0, 0, 1, 0, 0, 0, 0, 0⟩
+  | 5 => ⟨0, 0, 0, 0, 0, 1, 0, 0, 0, 0⟩
+  | 6 => ⟨0, 0, 0, 0, 0, 0, 1, 0, 0, 0⟩
+  | 7 => ⟨0, 0, 0, 0, 0, 0, 0, 1, 0, 0⟩
+  | 8 => ⟨0, 0, 0, 0, 0, 0, 0, 0, 1, 0⟩
+  | _ => ⟨0, 0, 0, 0, 0, 0, 0, 0, 0, 1⟩
+
+def get10 (v : Vec10) (i : Fin 10) : Int :=
+  match i.val with
+  | 0 => v.x0
+  | 1 => v.x1
+  | 2 => v.x2
+  | 3 => v.x3
+  | 4 => v.x4
+  | 5 => v.x5
+  | 6 => v.x6
+  | 7 => v.x7
+  | 8 => v.x8
+  | _ => v.x9
+
+def allUnitSq10 (v : Vec10) : Prop :=
+  v.x0 * v.x0 = 1 ∧ v.x1 * v.x1 = 1 ∧ v.x2 * v.x2 = 1 ∧ v.x3 * v.x3 = 1 ∧ v.x4 * v.x4 = 1 ∧
+  v.x5 * v.x5 = 1 ∧ v.x6 * v.x6 = 1 ∧ v.x7 * v.x7 = 1 ∧ v.x8 * v.x8 = 1 ∧ v.x9 * v.x9 = 1
+
+/-- Exact conference-matrix entry structure of `c10Gf9`: diagonal entries = 0, off-diagonal entries = +-1. -/
+theorem c10_gf9_conference_entries (i j : Fin 10) :
+    let val := get10 (c10Gf9 (basis10 j)) i
+    (i = j → val = 0) ∧ (i ≠ j → val * val = 1) := by
+  revert i j
+  decide
+
+/-- 142-op (124 adds/subs + 18 muls-by-3) Paley-II GF(9) H_20 butterfly. -/
+def h20Paley2 (a b : Vec10) : Vec10 × Vec10 :=
+  let u := add10 a b
+  let w := sub10 a b
+  (add10 (c10Gf9 u) w, sub10 (c10Gf9 w) u)
+
+/-- Exact norm preservation of the 142-op Paley-II GF(9) H_20 butterfly:
+    H_20(a, b) = (C_10(a+b) + (a-b), C_10(a-b) - (a+b)) satisfies
+    ||H_20(a, b)||^2 = 20 * (||a||^2 + ||b||^2) for all a, b in Z^10. -/
+theorem h20_paley2_orthogonality (a b : Vec10) :
+    let res := h20Paley2 a b
+    normSq10 res.1 + normSq10 res.2 = 20 * (normSq10 a + normSq10 b) := by
+  dsimp only [h20Paley2]
+  have h1 := (dot10_add_sub_identities (c10Gf9 (add10 a b)) (sub10 a b)).1
+  have h2 := (dot10_add_sub_identities (c10Gf9 (sub10 a b)) (add10 a b)).2
+  have h3 := dot10_add_sub_identities a b
+  have ho1 := c10_gf9_orthogonality (add10 a b)
+  have ho2 := c10_gf9_orthogonality (sub10 a b)
+  have hsym := c10_gf9_symmetric (add10 a b) (sub10 a b)
+  have hcomm : dot10 (add10 a b) (c10Gf9 (sub10 a b)) = dot10 (c10Gf9 (sub10 a b)) (add10 a b) := by
+    cases a; cases b; dsimp only [dot10, add10, sub10, c10Gf9]; grind
+  omega
+
+/-- Exact Hadamard flatness of `h20Paley2`: all 400 matrix entries satisfy entry^2 = 1 (+-1/sqrt(20)). -/
+theorem h20_paley2_flat_entries (j : Fin 20) :
+    let res :=
+      if h : j.val < 10 then
+        h20Paley2 (basis10 ⟨j.val, h⟩) zero10
+      else
+        h20Paley2 zero10 (basis10 ⟨j.val - 10, by omega⟩)
+    allUnitSq10 res.1 ∧ allUnitSq10 res.2 := by
+  rcases j with ⟨k, hk⟩
+  match k with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
+  | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 =>
+    simp [h20Paley2, basis10, zero10, add10, sub10, c10Gf9, allUnitSq10]
+  | n + 20 => omega
+
 -- Mandatory axiom audit (must print zero sorryAx / zero custom axioms)
 #print axioms radicand_nonneg
 #print axioms strict_width_dominance
 #print axioms wilson_upper_lt_one_off_unity
 #print axioms multibit_tan_sq_strict_monotone
+#print axioms alpha_star_global_opt
 #print axioms alpha_star_dominates_all
 #print axioms ivf_phase_transition_iff
 #print axioms bilinear_alpha_star_exact
@@ -343,3 +705,15 @@ theorem wilson_lut_perturbation_sound (R g shat s_lut eta r_hat r_hi : Int)
 #print axioms pythagorean_subcone_variance_identity
 #print axioms wilson_upper_monotone_int
 #print axioms wilson_lut_perturbation_sound
+#print axioms h12_hsw_orthogonality
+#print axioms h12_hsw_inner_product
+#print axioms h12_hsw_flat_and_block_balanced
+#print axioms mix3_orthogonality
+#print axioms wht3_mix3_leak_eigenvalue
+#print axioms wht3_mix3_two_round_anisotropy
+#print axioms h12_zero_block_leak
+#print axioms c10_gf9_orthogonality
+#print axioms c10_gf9_symmetric
+#print axioms c10_gf9_conference_entries
+#print axioms h20_paley2_orthogonality
+#print axioms h20_paley2_flat_entries

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any
+from typing import Any, overload
 
 import numpy as np
 import numpy.typing as npt
 
 DEFAULT_ROT_SEED: int
 BLOCK_SIZE: int
+SPHERESCAN_BLOCK_SIZE: int
+SPHERESCAN_BLOCK_SIZE32: int
 GROUP_DIMS: int
 PLANE1_TAU_Z: float
 WILSON_U_768_1E3: float
@@ -26,6 +28,25 @@ class RotatorKind(Enum):
     Haar = 0
     PaddedFht = 1
     Wht3Mix3 = 2
+    KroneckerHadamard = 3
+
+class SphereScanPreset(Enum):
+    D16_NR16 = 0
+    D16_NRLp = 1
+    D16_Remez = 2
+    D8_Lloyd = 3
+    D8_Remez = 4
+    D12_Lloyd = 5
+    D24_Lloyd = 6
+
+class SphereScanLutPrecision(Enum):
+    Signed7Bit = 63
+    Signed8Bit = 127
+
+def is_wht3_mix3_dim(dims: int) -> bool: ...
+def is_kronecker_hadamard_dim(dims: int) -> bool: ...
+def is_exact_flat_hadamard_dim(dims: int) -> bool: ...
+def next_kronecker_hadamard_dim(dims: int) -> int: ...
 
 def compute_spherical_quantile_u(dims: int, delta: float = ...) -> float: ...
 def compute_tan_from_alignment(alignment_c: float) -> float: ...
@@ -118,6 +139,8 @@ class Rotator:
     def kind(self) -> RotatorKind: ...
     @property
     def seed(self) -> int: ...
+    @property
+    def is_exact_flat_hadamard(self) -> bool: ...
     def rotate(self, vec: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]: ...
     def rotate_double(self, vec: npt.NDArray[np.float32]) -> npt.NDArray[np.float64]: ...
     def haar_matrix(self) -> npt.NDArray[np.float64]: ...
@@ -179,3 +202,60 @@ def score_plane1_candidates(
     query_bias: float = ...,
     bias_scale: float = ...,
 ) -> npt.NDArray[np.float32]: ...
+
+def spherescan_preset_info(preset: SphereScanPreset) -> dict[str, Any]: ...
+def encode_spherescan_batch(
+    vectors: npt.NDArray[np.float32],
+    mean_vec: npt.NDArray[np.float32],
+    rotator: Rotator,
+    preset: SphereScanPreset = ...,
+    pack_block32: bool = ...,
+) -> dict[str, Any]: ...
+@overload
+def build_spherescan_lut(
+    q_rot: npt.NDArray[np.float32],
+    preset: SphereScanPreset = ...,
+    precision: SphereScanLutPrecision = ...,
+) -> dict[str, Any]: ...
+@overload
+def build_spherescan_lut(
+    q_rot: npt.NDArray[np.float64],
+    preset: SphereScanPreset = ...,
+    precision: SphereScanLutPrecision = ...,
+) -> dict[str, Any]: ...
+def score_spherescan_blocks(
+    num_blocks: int,
+    num_subspaces: int,
+    blocks: npt.NDArray[np.uint8],
+    lut: npt.NDArray[np.int8],
+    scales: npt.NDArray[np.float32],
+    biases: npt.NDArray[np.float32],
+    delta: float,
+    query_bias: float = ...,
+    bias_scale: float = ...,
+    num_lines: int = ...,
+    max_q: int = ...,
+) -> npt.NDArray[np.float32]: ...
+def score_spherescan_blocks_scalar(
+    num_blocks: int,
+    num_subspaces: int,
+    blocks: npt.NDArray[np.uint8],
+    lut: npt.NDArray[np.int8],
+    scales: npt.NDArray[np.float32],
+    biases: npt.NDArray[np.float32],
+    delta: float,
+    query_bias: float = ...,
+    bias_scale: float = ...,
+) -> npt.NDArray[np.float32]: ...
+def score_spherescan_block32_raw(
+    block_codes: npt.NDArray[np.uint8],
+    lut: npt.NDArray[np.int8],
+    num_subspaces: int,
+    num_lines: int = ...,
+    max_q: int = ...,
+) -> npt.NDArray[np.int32]: ...
+def score_spherescan_block32_raw_scalar(
+    block_codes: npt.NDArray[np.uint8],
+    lut: npt.NDArray[np.int8],
+    num_subspaces: int,
+) -> npt.NDArray[np.int32]: ...
