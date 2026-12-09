@@ -38,7 +38,7 @@ from cone_rabitq._cone_rabitq_ext import (
     spherescan_preset_info,
 )
 
-__version__ = "0.1.0"
+__version__ = "2.0.0"
 
 __all__ = [
     "BLOCK_SIZE",

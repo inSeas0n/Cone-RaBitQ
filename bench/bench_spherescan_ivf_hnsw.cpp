@@ -12,10 +12,10 @@
 //     GetSystemTimes background CPU load telemetry & quiescence wait gate, QueryThreadCycleTime
 //     preemption-immune cycles/query + cpu_qps/cpu_p99_ms, and interleaved multi-round sweeps.
 //
-// Compiles cleanly with MSVC /W4:
-//   cl /nologo /O2 /arch:AVX512 /std:c++20 /EHsc /W4 /fp:precise /IC:\Antigravity\Cone-RaBitQ\include ^
-//      /Fo:C:\Antigravity\Cone-RaBitQ\build\bench_spherescan_ivf_hnsw.obj ^
-//      bench_spherescan_ivf_hnsw.cpp /Fe:C:\Antigravity\Cone-RaBitQ\build\bench_spherescan_ivf_hnsw.new.exe
+// Compiles cleanly with MSVC /W4 (from repository root):
+//   cl /nologo /O2 /arch:AVX512 /std:c++20 /EHsc /W4 /fp:precise /Iinclude ^
+//      /Fo:build\bench_spherescan_ivf_hnsw.obj ^
+//      bench\bench_spherescan_ivf_hnsw.cpp /Fe:build\bench_spherescan_ivf_hnsw.exe
 
 #ifdef _WIN32
 #ifndef NOMINMAX

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(cone_rabitq VERSION 0.1.0 LANGUAGES CXX)
+project(cone_rabitq VERSION 2.0.0 LANGUAGES CXX)
 
 option(CONE_RABITQ_BUILD_TESTS "Build C++20 unit tests" ON)
 option(CONE_RABITQ_BUILD_PYTHON "Build nanobind Python extension" OFF)

@@ -5,6 +5,9 @@ on:
     branches: [main, feat/spherescan-v2]
   pull_request:
     branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
 
 jobs:
   cpp-and-js:
@@ -15,9 +18,9 @@ jobs:
         run: git diff --check
       - name: Install CMake and Ninja
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
-      - name: Configure and build C++20 tests
+      - name: Configure and build C++20 tests (Scalar + AVX2)
         run: |
-          cmake -B build -G Ninja -DCONE_RABITQ_BUILD_TESTS=ON -DCONE_RABITQ_BUILD_PYTHON=OFF
+          cmake -B build -G Ninja -DCONE_RABITQ_BUILD_TESTS=ON -DCONE_RABITQ_BUILD_PYTHON=OFF -DCONE_RABITQ_SIMD_ISA=AVX2
           cmake --build build
       - name: Run CTest
         run: ctest --test-dir build --output-on-failure
@@ -31,8 +34,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v4
-      - name: Sync dev dependencies
+      - name: Install build tools (cmake, ninja)
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+      - name: Set up Node.js 22 (for 3-way C++/Python/WASM parity tests)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install Lean 4.36.0 via elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/lean" --version
+      - name: Sync dev dependencies & build Python extension
         run: uv sync --group dev
-      - name: Run Python tests and Z3/SymPy formal checks
+      - name: Lint Python with ruff
+        run: uv run ruff check python/ tests/ proofs/ bench/
+      - name: Verify Lean 4.36.0 positive proofs and negative soundness gates
+        run: |
+          lean proofs/lean/ConeRaBitQProof.lean
+          lean proofs/lean/AsymmetricLatticeProof.lean
+          ! lean proofs/lean/ConeRaBitQNeg.lean
+          ! lean proofs/lean/AsymmetricLatticeNeg.lean
+      - name: Run Python, Lean 4, Z3/SymPy, and 3-Way Parity test suite
         run: uv run pytest proofs/ tests/ -q
