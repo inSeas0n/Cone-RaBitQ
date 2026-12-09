@@ -19,38 +19,136 @@
       <stop offset="65%" stop-color="#4C96FF" stop-opacity="0.02"/>
       <stop offset="100%" stop-color="#4C96FF" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-bg" cx="42%" cy="34%" r="74%">
-      <stop offset="0%" stop-color="#17243E"/>
-      <stop offset="52%" stop-color="#0C1322"/>
-      <stop offset="100%" stop-color="#060A13"/>
+    <clipPath id="cr-hero-dark-emb-disc">
+      <circle cx="512" cy="512" r="498"/>
+    </clipPath>
+    <radialGradient id="cr-hero-dark-emb-je-av-bg" cx="46%" cy="38%" r="64%">
+      <stop offset="0%" stop-color="#1A2E54"/>
+      <stop offset="56%" stop-color="#111D35"/>
+      <stop offset="86%" stop-color="#152647"/>
+      <stop offset="100%" stop-color="#1F3764"/>
     </radialGradient>
-    <linearGradient id="cr-hero-dark-emb-rim" x1="14%" y1="86%" x2="86%" y2="14%">
-      <stop offset="0%" stop-color="#14B86B"/>
-      <stop offset="36%" stop-color="#3187FC"/>
-      <stop offset="72%" stop-color="#F09804"/>
-      <stop offset="100%" stop-color="#F33E3F"/>
-    </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-v1" x1="15%" y1="80%" x2="60%" y2="12%">
-      <stop offset="0%" stop-color="#14B86B"/>
-      <stop offset="38%" stop-color="#68CE2A"/>
-      <stop offset="70%" stop-color="#F29B06"/>
-      <stop offset="100%" stop-color="#F33E3F"/>
-    </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-v2" x1="30%" y1="88%" x2="92%" y2="50%">
+    <radialGradient id="cr-hero-dark-emb-je-av-aura-b" cx="62%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#297CFF" stop-opacity="0.32"/>
+      <stop offset="56%" stop-color="#297CFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-aura-g" cx="22%" cy="54%" r="34%">
+      <stop offset="0%" stop-color="#14B86B" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#14B86B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-aura-r" cx="48%" cy="14%" r="28%">
+      <stop offset="0%" stop-color="#F33E3F" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#F33E3F" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="cr-hero-dark-emb-je-av-vaults">
+      <path d="M 126.4 735.4 C 102.6 673.9 82.9 608.6 82.8 542.1 C 82.7 477.9 98.0 413.5 123.2 354.7 C 148.2 296.3 184.3 243.3 229.9 199.0 C 276.2 154.1 331.7 117.1 392.7 95.4 C 455.6 73.0 523.9 70.6 590.1 73.0 C 599.6 73.3 600.2 62.9 590.8 62.1 C 521.5 56.3 452.6 48.0 383.9 63.6 C 314.4 79.5 249.2 114.2 195.3 160.6 C 140.8 207.4 98.3 267.1 72.2 334.1 C 46.3 400.6 35.6 474.1 44.8 545.1 C 53.8 615.3 86.1 677.0 116.0 740.0 C 119.9 748.2 129.7 744.0 126.4 735.4 Z"/>
+      <path d="M 956.3 550.2 C 941.5 611.0 921.2 672.3 886.2 724.5 C 852.3 774.9 807.1 818.0 757.2 852.3 C 707.7 886.4 652.5 911.3 594.0 925.3 C 534.7 939.5 471.9 943.5 411.5 933.3 C 349.3 922.8 291.2 894.4 237.1 862.8 C 229.2 858.1 223.4 867.4 231.1 872.4 C 286.2 908.4 339.7 946.4 403.5 965.6 C 468.1 984.9 537.8 987.6 604.1 976.1 C 671.0 964.5 734.8 937.4 789.4 896.9 C 843.7 856.7 889.6 803.8 919.4 742.9 C 948.8 682.8 956.5 617.5 967.0 552.3 C 968.5 542.9 958.5 541.0 956.3 550.2 Z"/>
+    </clipPath>
+    <linearGradient id="cr-hero-dark-emb-je-av-blue" x1="480" y1="540" x2="920" y2="900" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#297CFF"/>
       <stop offset="55%" stop-color="#3187FC"/>
-      <stop offset="100%" stop-color="#5AA8FF"/>
+      <stop offset="100%" stop-color="#4AA2FF"/>
     </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-cone" x1="512" y1="512" x2="726" y2="318" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#16BA76" stop-opacity="0.86"/>
-      <stop offset="48%" stop-color="#2E80FF" stop-opacity="0.86"/>
-      <stop offset="100%" stop-color="#7670F5" stop-opacity="0.90"/>
+    <radialGradient id="cr-hero-dark-emb-je-av-green" cx="104" cy="540" r="365" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14B86B" stop-opacity="1"/>
+      <stop offset="48%" stop-color="#18B678" stop-opacity="0.98"/>
+      <stop offset="76%" stop-color="#1BAEA8" stop-opacity="0.62"/>
+      <stop offset="92%" stop-color="#1E9CEB" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-red" cx="556" cy="70" r="315" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F33E3F" stop-opacity="1"/>
+      <stop offset="46%" stop-color="#F24344" stop-opacity="0.98"/>
+      <stop offset="72%" stop-color="#EB4A5C" stop-opacity="0.72"/>
+      <stop offset="88%" stop-color="#7676F6" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#3187FC" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-gold" cx="316" cy="134" r="222" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F29B06" stop-opacity="1"/>
+      <stop offset="46%" stop-color="#EF7E12" stop-opacity="0.94"/>
+      <stop offset="76%" stop-color="#F67618" stop-opacity="0.46"/>
+      <stop offset="100%" stop-color="#F47420" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-lime" cx="150" cy="296" r="226" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#68CE2A" stop-opacity="0.96"/>
+      <stop offset="52%" stop-color="#3AC04E" stop-opacity="0.64"/>
+      <stop offset="84%" stop-color="#1CB872" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#1CB872" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-boost" cx="730" cy="750" r="540" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#297CFF" stop-opacity="0.96"/>
+      <stop offset="56%" stop-color="#3187FC" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#3187FC" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-sphere" cx="34%" cy="28%" r="74%">
+      <stop offset="0%" stop-color="#4A8EFF" stop-opacity="0.18"/>
+      <stop offset="56%" stop-color="#14223E" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#070C18" stop-opacity="0.52"/>
+    </radialGradient>
+    <linearGradient id="cr-hero-dark-emb-je-av-cone-body" x1="512.0" y1="512.0" x2="800.9" y2="242.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1FA8FF" stop-opacity="0.72"/>
+      <stop offset="38%" stop-color="#297CFF" stop-opacity="0.62"/>
+      <stop offset="76%" stop-color="#1F62EB" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#184AC4" stop-opacity="0.44"/>
     </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-cap" x1="604" y1="231" x2="801" y2="449" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F6A016" stop-opacity="0.90"/>
-      <stop offset="42%" stop-color="#F34244" stop-opacity="0.86"/>
-      <stop offset="100%" stop-color="#297CFF" stop-opacity="0.90"/>
+    <linearGradient id="cr-hero-dark-emb-je-av-cone-sheen" x1="640.1" y1="189.8" x2="842.4" y2="406.7" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#84CEFF" stop-opacity="0.34"/>
+      <stop offset="30%" stop-color="#3894FF" stop-opacity="0.14"/>
+      <stop offset="68%" stop-color="#1852C8" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#58B4FF" stop-opacity="0.22"/>
     </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-je-av-cap-glass" x1="640.1" y1="189.8" x2="842.4" y2="406.7" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#86D4FF" stop-opacity="0.44"/>
+      <stop offset="46%" stop-color="#3C90FF" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#1F64EA" stop-opacity="0.26"/>
+    </linearGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-cap-glow" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#C2EAFF" stop-opacity="0.34"/>
+      <stop offset="56%" stop-color="#489EFF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cr-hero-dark-emb-je-av-cap-rim-front" x1="640.1" y1="189.8" x2="842.4" y2="406.7" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C2ECFF"/>
+      <stop offset="48%" stop-color="#5EB2FF"/>
+      <stop offset="100%" stop-color="#96D8FF"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-je-av-cap-rim-back" x1="640.1" y1="189.8" x2="842.4" y2="406.7" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7CC2FF" stop-opacity="0.88"/>
+      <stop offset="50%" stop-color="#3B8AFF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#60A8FF" stop-opacity="0.86"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-je-av-gen" x1="512.0" y1="512.0" x2="751.5" y2="288.7" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#68F0C4"/>
+      <stop offset="32%" stop-color="#52B8FF"/>
+      <stop offset="100%" stop-color="#B0E0FF"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-je-av-axis-back" x1="512.0" y1="512.0" x2="289.1" y2="719.9" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8EC0F6" stop-opacity="0.58"/>
+      <stop offset="72%" stop-color="#5D88C4" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#486CA6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-je-av-axis-inner" x1="512.0" y1="512.0" x2="751.5" y2="288.7" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#BAE2FF" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-je-av-axis-fwd" x1="751.5" y1="288.7" x2="845.1" y2="201.4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="68%" stop-color="#D4ECFF" stop-opacity="0.90"/>
+      <stop offset="92%" stop-color="#76BAFF" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#4696FF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-origin" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="36%" stop-color="#42EBB8" stop-opacity="0.92"/>
+      <stop offset="72%" stop-color="#297CFF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-je-av-pierce" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="48%" stop-color="#8CD4FF" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <rect x="8" y="8" width="1184" height="224" rx="18" fill="#141619" stroke="#2C313C" stroke-width="1.2"/>
   <g clip-path="url(#cr-hero-dark-card-clip)">
@@ -58,19 +156,44 @@
     <rect x="8" y="8" width="1184" height="4" fill="url(#cr-hero-dark-crown)"/>
   </g>
   <g transform="translate(36.0,54.0) scale(0.13281)">
-    <circle cx="512" cy="512" r="494" fill="url(#cr-hero-dark-emb-bg)"/>
-    <circle cx="512" cy="512" r="494" fill="none" stroke="url(#cr-hero-dark-emb-rim)" stroke-width="18" opacity="0.72"/>
-    <circle cx="512" cy="512" r="392" fill="none" stroke="#6E94CC" stroke-width="8" opacity="0.34"/>
-    <path d="M 120 512 A 392 108 0 0 0 904 512" fill="none" stroke="#A6CAFF" stroke-width="9" opacity="0.42"/>
-    <path d="M 512 120 A 116 392 0 0 0 512 904" fill="none" stroke="#A6CAFF" stroke-width="9" opacity="0.38" transform="rotate(-14 512 512)"/>
-    <line x1="281" y1="720" x2="512" y2="512" stroke="#7DAEE8" stroke-width="11" stroke-linecap="round" opacity="0.55"/>
-    <path d="M 156 701 C 107 645 90 566 89 490 C 88 413 111 335 155 271 C 198 207 262 156 333 128 C 404 100 483 87 554 111 C 561 111 560 122 553 122 C 482 123 412 135 351 167 C 290 198 237 245 199 301 C 161 358 138 424 131 492 C 125 561 140 630 165 696 C 169 703 159 708 156 701 Z" fill="url(#cr-hero-dark-emb-v1)"/>
-    <path d="M 915 540 C 926 612 901 685 864 749 C 826 813 769 867 701 900 C 634 933 556 945 482 935 C 409 925 335 900 286 847 C 280 842 286 833 293 837 C 355 868 419 890 485 891 C 552 893 618 879 677 850 C 736 821 788 778 827 725 C 867 671 889 607 904 539 C 904 532 915 533 915 540 Z" fill="url(#cr-hero-dark-emb-v2)"/>
-    <path d="M 512 512 L 605 231 L 801 449 Z" fill="url(#cr-hero-dark-emb-cone)"/>
-    <ellipse cx="726.5" cy="318.8" rx="95.7" ry="155.5" transform="rotate(-42 726.5 318.8)" fill="url(#cr-hero-dark-emb-cap)" stroke="#FFC43D" stroke-width="14"/>
-    <line x1="512" y1="512" x2="846" y2="211" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" opacity="0.95"/>
-    <path d="M 560 372 A 148 148 0 0 1 656 478" fill="none" stroke="#36E8B4" stroke-width="14" stroke-linecap="round"/>
-    <circle cx="512" cy="512" r="24" fill="#FFFFFF"/>
+    <g clip-path="url(#cr-hero-dark-emb-disc)">
+  <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-bg)"/>
+  <circle cx="512" cy="512" r="496" fill="url(#cr-hero-dark-emb-je-av-aura-b)"/>
+  <circle cx="512" cy="512" r="496" fill="url(#cr-hero-dark-emb-je-av-aura-g)"/>
+  <circle cx="512" cy="512" r="496" fill="url(#cr-hero-dark-emb-je-av-aura-r)"/>
+  <circle cx="512.0" cy="512.0" r="396.0" fill="url(#cr-hero-dark-emb-je-av-sphere)"/>
+  <circle cx="512.0" cy="512.0" r="396.0" fill="none" stroke="#7EA8E4" stroke-width="4.5" opacity="0.34"/>
+  <path d="M 116.0 512.0 A 396.0 103.0 0 0 1 908.0 512.0" fill="none" stroke="#6E94CC" stroke-width="4" opacity="0.22"/>
+  <path d="M 512.0 116.0 A 118.8 396.0 0 0 1 512.0 908.0" fill="none" stroke="#6E94CC" stroke-width="4" opacity="0.22" transform="rotate(-14 512 512)"/>
+  <path d="M 116.0 512.0 A 396.0 103.0 0 0 0 908.0 512.0" fill="none" stroke="#A8D0FF" stroke-width="5.5" opacity="0.40"/>
+  <path d="M 512.0 116.0 A 118.8 396.0 0 0 0 512.0 908.0" fill="none" stroke="#A8D0FF" stroke-width="5.5" opacity="0.38" transform="rotate(-14 512 512)"/>
+  <line x1="289.10" y1="719.86" x2="512.0" y2="512.0" stroke="url(#cr-hero-dark-emb-je-av-axis-back)" stroke-width="7.5" stroke-linecap="round"/>
+  <g clip-path="url(#cr-hero-dark-emb-je-av-vaults)">
+    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-blue)"/>
+    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-green)"/>
+    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-red)"/>
+    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-gold)"/>
+    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-lime)"/>
+    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-boost)"/>
+  </g>
+  <path d="M 512.00 512.00 L 640.12 189.78 A 67.62 151.54 -43.00 1 1 842.37 406.67 Z" fill="url(#cr-hero-dark-emb-je-av-cone-body)"/>
+  <path d="M 512.00 512.00 L 640.12 189.78 A 67.62 151.54 -43.00 0 0 842.37 406.67 Z" fill="url(#cr-hero-dark-emb-je-av-cone-sheen)"/>
+  <line x1="512.0" y1="512.0" x2="751.46" y2="288.70" stroke="url(#cr-hero-dark-emb-je-av-axis-inner)" stroke-width="6.5" stroke-linecap="round"/>
+  <ellipse cx="751.46" cy="288.70" rx="67.62" ry="151.54" transform="rotate(-43.00 751.46 288.70)" fill="url(#cr-hero-dark-emb-je-av-cap-glass)"/>
+  <ellipse cx="751.46" cy="288.70" rx="67.62" ry="151.54" transform="rotate(-43.00 751.46 288.70)" fill="url(#cr-hero-dark-emb-je-av-cap-glow)"/>
+  <path d="M 640.12 189.78 A 67.62 151.54 -43.00 1 1 842.37 406.67" fill="none" stroke="url(#cr-hero-dark-emb-je-av-cap-rim-back)" stroke-width="7.0" stroke-linecap="round"/>
+  <line x1="512.0" y1="512.0" x2="640.12" y2="189.78" stroke="url(#cr-hero-dark-emb-je-av-gen)" stroke-width="8.5" stroke-linecap="round"/>
+  <line x1="512.0" y1="512.0" x2="842.37" y2="406.67" stroke="url(#cr-hero-dark-emb-je-av-gen)" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M 640.12 189.78 A 67.62 151.54 -43.00 0 0 842.37 406.67" fill="none" stroke="url(#cr-hero-dark-emb-je-av-cap-rim-front)" stroke-width="9.0" stroke-linecap="round"/>
+  <circle cx="751.46" cy="288.70" r="18" fill="url(#cr-hero-dark-emb-je-av-pierce)"/>
+  <line x1="751.46" y1="288.70" x2="845.06" y2="201.42" stroke="url(#cr-hero-dark-emb-je-av-axis-fwd)" stroke-width="8.5" stroke-linecap="round"/>
+  <path d="M 568.16 370.76 A 152.00 152.00 0 0 1 656.82 465.83" fill="none" stroke="#2BE6AE" stroke-width="9.5" stroke-linecap="round" opacity="0.95"/>
+  <circle cx="623.17" cy="408.34" r="15.5" fill="#1FDDA6"/>
+  <circle cx="623.17" cy="408.34" r="6.8" fill="#FFFFFF"/>
+  <circle cx="512.0" cy="512.0" r="40" fill="url(#cr-hero-dark-emb-je-av-origin)"/>
+  <circle cx="512.0" cy="512.0" r="14.5" fill="#FFFFFF"/>
+    </g>
+    <circle cx="512" cy="512" r="498" fill="none" stroke="#2D4A7C" stroke-width="14" opacity="0.85"/>
   </g>
   <g transform="translate(214.0,42.0)">
     <path d="M 0 -6.5 A 6.5 6.5 0 0 1 6.5 0" fill="none" stroke="#4285F4" stroke-width="2.7"/>

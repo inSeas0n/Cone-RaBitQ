@@ -82,15 +82,15 @@
   <rect x="642" y="204" width="530" height="130" rx="14" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
   <text x="658" y="227" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#181A1D">OpenAI-1536d HNSW Neighbor-Block Throughput (QPS)</text>
     <text x="816" y="251" text-anchor="end" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" fill="#3B4048">HNSW-FP32 (ef=32)</text>
-    <rect x="824" y="240" width="65.4" height="14" rx="4" fill="#5C6370"/>
-    <text x="897.4" y="251" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" font-weight="700" fill="#181A1D">6,572 (92.3% R@10)</text>
+    <rect x="824" y="240" width="58.3" height="14" rx="4" fill="#5C6370"/>
+    <text x="890.3" y="251" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" font-weight="700" fill="#181A1D">6,572 (92.3% R@10)</text>
     <text x="816" y="273" text-anchor="end" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" fill="#3B4048">12D-Lloyd 0.67b (ef=80)</text>
-    <rect x="824" y="262" width="107.9" height="14" rx="4" fill="#3085FF"/>
-    <text x="939.9" y="273" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" font-weight="700" fill="#181A1D">10,846 (97.3% R@10)</text>
+    <rect x="824" y="262" width="96.1" height="14" rx="4" fill="#3085FF"/>
+    <text x="928.1" y="273" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" font-weight="700" fill="#181A1D">10,846 (97.3% R@10)</text>
     <text x="816" y="295" text-anchor="end" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" fill="#3B4048">Cone-RaBitQ 1b (ef=48)</text>
-    <rect x="824" y="284" width="128.6" height="14" rx="4" fill="#7472FE"/>
-    <text x="960.6" y="295" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" font-weight="700" fill="#181A1D">12,931 (94.7% R@10)</text>
+    <rect x="824" y="284" width="114.6" height="14" rx="4" fill="#7472FE"/>
+    <text x="946.6" y="295" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" font-weight="700" fill="#181A1D">12,931 (94.7% R@10)</text>
     <text x="816" y="317" text-anchor="end" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" fill="#3B4048">NR16-0.5b NbrBlk (ef=48)</text>
-    <rect x="824" y="306" width="168.9" height="14" rx="4" fill="#01AD57"/>
-    <text x="1000.9" y="317" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" font-weight="700" fill="#181A1D">16,987 (2.58× FP32)</text>
+    <rect x="824" y="306" width="150.6" height="14" rx="4" fill="#01AD57"/>
+    <text x="982.6" y="317" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.0" font-weight="700" fill="#181A1D">16,987 (2.58× FP32)</text>
 </svg>
