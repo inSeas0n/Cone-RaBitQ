@@ -1,11 +1,13 @@
 # Cone-RaBitQ (`v2.0.0`)
 
+[![v2.0.0 DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25025078.svg)](https://doi.org/10.5281/zenodo.25025078) [![Concept DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24975817.svg)](https://doi.org/10.5281/zenodo.24975817) [![Cone-RaBitQ CI](https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/ci.yml/badge.svg)](https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/ci.yml)
+
 > **Cone-axis $\alpha^*$ projection, exact Spherical–Wilson error bounds, SphereScan sub-1-bit antipodal codebooks, zero-padding Kronecker–Hadamard rotators, and 46 machine-checked Lean 4.36.0 theorems for anisotropic and multi-cone vector search.**
 
 `Cone-RaBitQ` is a lightweight, host-agnostic library of drop-in quantization, estimation, and pruning primitives for RaBitQ, Extended RaBitQ, and sub-1-bit `SphereScan` antipodal vector quantization across **Cosine**, **Inner Product (MIPS)**, and general unnormalized **$L_2$** search. It exposes composable mechanism-first primitives without imposing a storage engine or index container, plugging cleanly into `RaBitQ-Library`, `Faiss`, HNSW proximity graphs, and multi-cone RAG runtimes.
 
 - **Showcase:** [https://jordanendres.com/cone-rabitq](https://jordanendres.com/cone-rabitq)
-- **Zenodo Concept DOI:** `10.5281/zenodo.24975817` (`v1.0.0`: `10.5281/zenodo.24975818`)
+- **Zenodo `v2.0.0` DOI:** [`10.5281/zenodo.25025078`](https://doi.org/10.5281/zenodo.25025078) *(Concept DOI: [`10.5281/zenodo.24975817`](https://doi.org/10.5281/zenodo.24975817); `v1.0.0`: [`10.5281/zenodo.24975818`](https://doi.org/10.5281/zenodo.24975818))*
 
 ## Core Primitives (`v2.0.0`)
 

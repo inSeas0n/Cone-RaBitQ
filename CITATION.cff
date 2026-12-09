@@ -9,8 +9,11 @@ authors:
     website: "https://jordanendres.com"
 version: "2.0.0"
 date-released: "2026-12-09"
-doi: "10.5281/zenodo.24975817"
+doi: "10.5281/zenodo.25025078"
 identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25025078"
+    description: "Zenodo archival DOI for v2.0.0"
   - type: doi
     value: "10.5281/zenodo.24975817"
     description: "Zenodo concept DOI representing all versions (latest release)"
