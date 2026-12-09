@@ -8,6 +8,10 @@ set(CONE_RABITQ_SIMD_ISA "AUTO" CACHE STRING "Target SIMD ISA: AUTO, AVX512, AVX
 add_library(cone_rabitq INTERFACE)
 add_library(cone_rabitq::cone_rabitq ALIAS cone_rabitq)
 target_compile_features(cone_rabitq INTERFACE cxx_std_20)
+target_compile_options(cone_rabitq INTERFACE
+    $<$<CXX_COMPILER_ID:MSVC>:/fp:precise>
+    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-ffp-contract=off>
+)
 target_include_directories(cone_rabitq INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
@@ -24,7 +28,7 @@ function(cone_rabitq_apply_simd target_name isa_mode)
     else()
         target_compile_options(${target_name} PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
         if(isa_mode STREQUAL "AVX512")
-            target_compile_options(${target_name} PRIVATE -mavx512f -mavx512bw -mavx512vl -mfma)
+            target_compile_options(${target_name} PRIVATE -mavx512f -mavx512bw -mavx512vl -mavx512vbmi -mfma)
         elseif(isa_mode STREQUAL "AVX2" OR isa_mode STREQUAL "AUTO")
             target_compile_options(${target_name} PRIVATE -mavx2 -mfma)
         endif()

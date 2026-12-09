@@ -1,0 +1,37 @@
+{
+  "title": "Cone-RaBitQ v2.0.0: Cone-Axis alpha* Projection, Exact Spherical-Wilson Error Bounds, SphereScan Antipodal Codebooks, and Asymmetric Order-Lattice Certificates",
+  "description": "Header-only C++20 AVX-512/AVX2 vector quantization library with bit-exact Python (nanobind) and JS/WASM SIMD128 parity, native RaBitQ-Library and Meta Faiss adapters, SphereScan sub-1-bit antipodal spherical codebooks (including 0.5 bpd Kerdock K(4) Nordstrom-Robinson N16 8-coset FWHT, 0.67 bpd 12D-Lloyd, 1.0 bpd 8D-Lloyd/Remez, and 0.33 bpd 24D-Lloyd), zero-padding Kronecker-Hadamard rotators (52-add H12, 51-op C10, 142-op H20), 46 standalone Init/Std-only Lean 4.36.0 kernel theorems with paired negative soundness gates (ConeRaBitQProof.lean + AsymmetricLatticeProof.lean), Z3 QF_NRA certificates, and a standalone Technical Report. Code is MIT-licensed; benchmark datasets and formal certificates are CC0-1.0; technical report is CC-BY-4.0.",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Endres, Jordan D."
+    }
+  ],
+  "keywords": [
+    "vector search",
+    "quantization",
+    "RaBitQ",
+    "SphereScan",
+    "approximate nearest neighbors",
+    "SIMD",
+    "AVX-512",
+    "Faiss",
+    "WebAssembly",
+    "Lean 4",
+    "formal verification"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://jordanendres.com/cone-rabitq",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    },
+    {
+      "identifier": "https://github.com/inSeas0n/Cone-RaBitQ",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ]
+}

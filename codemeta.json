@@ -1,0 +1,45 @@
+{
+  "@context": "https://w3id.org/codemeta/3.0",
+  "@type": "SoftwareSourceCode",
+  "name": "Cone-RaBitQ",
+  "description": "Cone-axis alpha* orthogonal projection, exact-tail Spherical-Wilson error bounds, SphereScan sub-1-bit antipodal spherical codebooks (16D-NR16-0.5b, 12D-Lloyd-0.67b, 8D-Lloyd-1.0b, 24D-Lloyd-0.33b), zero-padding Kronecker-Hadamard rotators, C++20 AVX-512/AVX2 + Python nanobind + JS/WASM SIMD128 parity, Faiss/RaBitQ-Library adapters, and 46 Lean 4.36.0 + Z3 formal proofs.",
+  "version": "2.0.0",
+  "datePublished": "2026-12-09",
+  "license": [
+    "https://spdx.org/licenses/MIT",
+    "https://spdx.org/licenses/CC0-1.0"
+  ],
+  "identifier": "https://doi.org/10.5281/zenodo.24975817",
+  "sameAs": "https://doi.org/10.5281/zenodo.24975818",
+  "codeRepository": "https://github.com/inSeas0n/Cone-RaBitQ",
+  "url": "https://jordanendres.com/cone-rabitq",
+  "author": [
+    {
+      "@type": "Person",
+      "givenName": "Jordan D.",
+      "familyName": "Endres",
+      "email": "jdendres93@gmail.com",
+      "url": "https://jordanendres.com"
+    }
+  ],
+  "programmingLanguage": [
+    "C++20",
+    "Python",
+    "JavaScript",
+    "WebAssembly",
+    "Lean 4"
+  ],
+  "keywords": [
+    "vector-search",
+    "quantization",
+    "rabitq",
+    "spherescan",
+    "approximate-nearest-neighbors",
+    "simd",
+    "avx512",
+    "faiss",
+    "webassembly",
+    "lean4",
+    "formal-verification"
+  ]
+}

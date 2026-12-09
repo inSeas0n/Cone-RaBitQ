@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -35,9 +36,12 @@ inline constexpr double kWilsonU768_1e4 = 0.13381842;
     return n > 0 && (n & (n - 1)) == 0;
 }
 
-/// Smallest power of two >= n (returns 1 for n == 0).
+/// Smallest power of two >= n (returns 1 for n == 0; saturates at max representable power of two).
 [[nodiscard]] constexpr std::size_t next_power_of_two(std::size_t n) noexcept {
     if (n <= 1) return 1;
+    constexpr std::size_t kMaxPow2 =
+        std::size_t{1} << (std::numeric_limits<std::size_t>::digits - 1);
+    if (n >= kMaxPow2) return kMaxPow2;
     std::size_t p = 1;
     while (p < n) {
         p <<= 1;
@@ -54,6 +58,92 @@ inline constexpr double kWilsonU768_1e4 = 0.13381842;
 /// Check whether dims = 3 * 2^k with k >= 1 (e.g. 384, 768, 1536, 3072).
 [[nodiscard]] constexpr bool is_wht3_mix3_dim(std::size_t dims) noexcept {
     return dims >= 6 && (dims % 3 == 0) && is_power_of_two(dims / 3);
+}
+
+/// Factorization plan for zero-padding Kronecker-Hadamard / GF(9)-Conference transforms:
+///   D = 12^k12 * 20^k20 * 10^k10 * pow2,  where pow2 = 2^m and D >= 4, D % 4 == 0.
+/// When k10 == 0, every entry of the single-round orthogonal matrix has exact magnitude 1/sqrt(D),
+/// hitting the theoretical coherence lower bound with zero block-mixing spectral leak (lambda_2 = 0).
+struct KroneckerHadamardPlan {
+    std::size_t k12 = 0;               ///< 52-add (+4 exact *0.5 shifts) Half-Skew-Williamson H_12 factors (norm^2 = 3).
+    std::size_t k20 = 0;               ///< 142-op (124 adds/subs + 18 muls-by-3) Paley-II GF(9) H_20 factors (norm^2 = 20).
+    std::size_t k10 = 0;               ///< 51-op (42 adds/subs + 9 muls-by-3) GF(9) C_10 conference factors (norm^2 = 9).
+    std::size_t pow2 = 1;              ///< Innermost power-of-2 FWHT block length L = 2^m.
+    bool valid = false;                ///< True iff dims factors cleanly with zero padding.
+    bool exact_flat_hadamard = false;  ///< True iff valid && k10 == 0 (exact +-1/sqrt(D) entries).
+};
+
+/// Factorize dims into (H_12)^k12 x (H_20)^k20 x (C_10)^k10 x H_{2^m}, maximizing exact
+/// flat Hadamard factors (H_20 preferred over C_10).
+[[nodiscard]] constexpr KroneckerHadamardPlan factorize_kronecker_hadamard(
+    std::size_t dims) noexcept {
+    KroneckerHadamardPlan plan{};
+    if (dims < 4 || (dims % 4 != 0)) {
+        return plan;
+    }
+    std::size_t rem = dims;
+    std::size_t a = 0;
+    std::size_t b = 0;
+    std::size_t c = 0;
+    while ((rem & 1u) == 0) {
+        rem >>= 1;
+        ++a;
+    }
+    while (rem % 3u == 0) {
+        rem /= 3u;
+        ++b;
+    }
+    while (rem % 5u == 0) {
+        rem /= 5u;
+        ++c;
+    }
+    if (rem != 1u || a < 2u * b) {
+        return plan;
+    }
+    const std::size_t a_rem = a - 2u * b;
+    if (a_rem < c) {
+        return plan;
+    }
+    const std::size_t k20 = (c < (a_rem - c)) ? c : (a_rem - c);
+    const std::size_t k10 = c - k20;
+    const std::size_t m = a_rem - 2u * k20 - k10;
+
+    plan.k12 = b;
+    plan.k20 = k20;
+    plan.k10 = k10;
+    plan.pow2 = std::size_t{1} << m;
+    plan.valid = true;
+    plan.exact_flat_hadamard = (k10 == 0);
+    return plan;
+}
+
+/// Check whether dims supports zero-padding Kronecker-Hadamard / Conference rotation
+/// (e.g. 200, 384, 512, 640, 768, 960, 1024, 1152, 1280, 1536, 2048, 2560, 3072, 4096).
+[[nodiscard]] constexpr bool is_kronecker_hadamard_dim(std::size_t dims) noexcept {
+    return factorize_kronecker_hadamard(dims).valid;
+}
+
+/// Check whether dims admits an exact flat +-1/sqrt(D) Kronecker-Hadamard matrix
+/// (e.g. 384, 640, 768, 960, 1152, 1280, 1536, 2560, 3072, and all powers of 2 >= 4).
+[[nodiscard]] constexpr bool is_exact_flat_hadamard_dim(std::size_t dims) noexcept {
+    return factorize_kronecker_hadamard(dims).exact_flat_hadamard;
+}
+
+/// Smallest Kronecker-Hadamard dimension >= max(4, dims) (zero padding when already valid
+/// and (dims <= 12 || dims % 8 == 0); guarantees multiple-of-8 alignment for all dims > 12
+/// for 1+1 Plane-1 compatibility; saturates safely at max representable power of two).
+[[nodiscard]] constexpr std::size_t next_kronecker_hadamard_dim(std::size_t dims) noexcept {
+    if (dims <= 4u) return 4u;
+    if (is_kronecker_hadamard_dim(dims) && (dims <= 12u || (dims % 8u == 0u))) return dims;
+    constexpr std::size_t kMaxPow2 =
+        std::size_t{1} << (std::numeric_limits<std::size_t>::digits - 1);
+    if (dims >= kMaxPow2) return kMaxPow2;
+    const std::size_t step = (dims > 12u) ? 8u : 4u;
+    std::size_t cand = ((dims + step - 1u) / step) * step;
+    while (!is_kronecker_hadamard_dim(cand)) {
+        cand += step;
+    }
+    return cand;
 }
 
 /// Exact Float64 dot product over float32 spans.

@@ -67,6 +67,7 @@ int main(int argc, char** argv) {
     std::size_t gt_k = 100;
     std::size_t top_k = 10;
     bool diag = true;
+    bool run_spherescan = false;
 
     for (int i = 1; i + 1 < argc; i += 2) {
         std::string flag = argv[i];
@@ -86,6 +87,7 @@ int main(int argc, char** argv) {
         else if (flag == "--nprobes") nprobes_str = val;
         else if (flag == "--deltas") deltas_str = val;
         else if (flag == "--diag") diag = (val != "0" && val != "false");
+        else if (flag == "--spherescan") run_spherescan = (val != "0" && val != "false");
     }
 
     if (data_path.empty() || query_path.empty() || centroids_path.empty() ||
@@ -176,6 +178,59 @@ int main(int argc, char** argv) {
                           << "\"out_of_cone_cluster_frac\": " << m.out_of_cone_cluster_frac << ", "
                           << "\"lb_violation_rate\": " << m.lb_violation_rate
                           << "}";
+            }
+        }
+    }
+
+    if (run_spherescan) {
+        const std::array<cone_rabitq::SphereScanPreset, 4> ss_presets = {
+            cone_rabitq::SphereScanPreset::D16_NR16,
+            cone_rabitq::SphereScanPreset::D16_Remez,
+            cone_rabitq::SphereScanPreset::D8_Lloyd,
+            cone_rabitq::SphereScanPreset::D8_Remez,
+        };
+        for (auto preset : ss_presets) {
+            cone_rabitq::adapters::SphereScanIvfAdapter ss_adapter(dim, n_clusters, metric, preset);
+            ss_adapter.build(data.data(), n_points, centroids.data(), assign.data());
+            for (std::size_t nprobe : nprobes) {
+                for (double delta : deltas) {
+                    (void)ss_adapter.evaluate(
+                        queries.data(), std::min<std::size_t>(n_queries, 32u),
+                        gt.data(), gt_k, top_k, nprobe, delta, false);
+                    auto m = ss_adapter.evaluate(
+                        queries.data(), n_queries, gt.data(), gt_k, top_k, nprobe, delta, diag);
+                    const auto r1 = ss_adapter.evaluate(
+                        queries.data(), n_queries, gt.data(), gt_k, top_k, nprobe, delta, false);
+                    const auto r2 = ss_adapter.evaluate(
+                        queries.data(), n_queries, gt.data(), gt_k, top_k, nprobe, delta, false);
+                    std::array<double, 3> qps_arr = {m.qps, r1.qps, r2.qps};
+                    std::array<double, 3> p50_arr = {m.p50_ms, r1.p50_ms, r2.p50_ms};
+                    std::array<double, 3> p99_arr = {m.p99_ms, r1.p99_ms, r2.p99_ms};
+                    std::sort(qps_arr.begin(), qps_arr.end());
+                    std::sort(p50_arr.begin(), p50_arr.end());
+                    std::sort(p99_arr.begin(), p99_arr.end());
+                    m.qps = qps_arr[1];
+                    m.p50_ms = p50_arr[1];
+                    m.p99_ms = p99_arr[1];
+                    if (!first) std::cout << ",\n";
+                    first = false;
+                    std::cout << "    {"
+                              << "\"mode\": \"" << ss_adapter.preset_name() << "\", "
+                              << "\"nprobe\": " << nprobe << ", "
+                              << "\"delta\": " << delta << ", "
+                              << "\"recall_at_k\": " << m.recall_at_k << ", "
+                              << "\"mean_reranks\": " << m.mean_reranks << ", "
+                              << "\"mean_scanned\": " << m.mean_scanned << ", "
+                              << "\"qps\": " << m.qps << ", "
+                              << "\"p50_ms\": " << m.p50_ms << ", "
+                              << "\"p99_ms\": " << m.p99_ms << ", "
+                              << "\"stage1_rmse_all\": " << m.stage1_rmse_all << ", "
+                              << "\"stage1_rmse_in_cone\": " << m.stage1_rmse_in_cone << ", "
+                              << "\"stage1_rmse_out_of_cone\": " << m.stage1_rmse_out_of_cone << ", "
+                              << "\"out_of_cone_cluster_frac\": " << m.out_of_cone_cluster_frac << ", "
+                              << "\"lb_violation_rate\": " << m.lb_violation_rate
+                              << "}";
+                }
             }
         }
     }
