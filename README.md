@@ -1,6 +1,24 @@
-# Cone-RaBitQ (`v2.0.0`)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
+    <img alt="Cone-RaBitQ & SphereScan (v2.0.0): Header-only C++20 SIMD vector quantization with 46 Lean 4 + Z3 proofs" src="assets/hero-light.svg" width="100%">
+  </picture>
+</p>
 
-[![v2.0.0 DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25025078.svg)](https://doi.org/10.5281/zenodo.25025078) [![Concept DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24975817.svg)](https://doi.org/10.5281/zenodo.24975817) [![Cone-RaBitQ CI](https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/ci.yml/badge.svg)](https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/ci.yml)
+<p align="center">
+  <a href="https://github.com/inSeas0n/Cone-RaBitQ/releases/tag/v2.0.0"><img src="https://img.shields.io/github/v/release/inSeas0n/Cone-RaBitQ?style=flat-square&color=3085ff&label=Release" alt="Release v2.0.0"></a>
+  <a href="https://doi.org/10.5281/zenodo.25025078"><img src="https://img.shields.io/badge/v2.0.0_DOI-10.5281%2Fzenodo.25025078-3085ff?style=flat-square" alt="v2.0.0 DOI"></a>
+  <a href="https://doi.org/10.5281/zenodo.24975817"><img src="https://img.shields.io/badge/Concept_DOI-10.5281%2Fzenodo.24975817-5c6370?style=flat-square" alt="Concept DOI"></a>
+  <a href="https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/Cone-RaBitQ/ci.yml?branch=main&style=flat-square&label=CI" alt="Cone-RaBitQ CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Code-MIT-3085ff?style=flat-square" alt="Code License: MIT"></a>
+  <a href="LICENSE-DATA-CC0"><img src="https://img.shields.io/badge/Data_%26_Proofs-CC0--1.0-30b89b?style=flat-square" alt="Data License: CC0-1.0"></a>
+  <a href="https://creativecommons.org/licenses/by/4.0/"><img src="https://img.shields.io/badge/Report-CC--BY--4.0-e5a000?style=flat-square" alt="Report License: CC-BY-4.0"></a>
+  <a href="https://orcid.org/0009-0007-1081-324X"><img src="https://img.shields.io/badge/ORCID-0009--0007--1081--324X-a6ce39?style=flat-square&logo=orcid&logoColor=white" alt="ORCID"></a>
+  <a href="https://jordanendres.com/cone-rabitq"><img src="https://img.shields.io/badge/Theorem_Explorer-jordanendres.com-7472fe?style=flat-square" alt="Interactive Theorem Explorer"></a>
+</p>
+
+# Cone-RaBitQ (`v2.0.0`)
 
 > **Cone-axis $\alpha^*$ projection, exact Spherical–Wilson error bounds, SphereScan sub-1-bit antipodal codebooks, zero-padding Kronecker–Hadamard rotators, and 46 machine-checked Lean 4.36.0 theorems for anisotropic and multi-cone vector search.**
 
@@ -8,6 +26,23 @@
 
 - **Showcase:** [https://jordanendres.com/cone-rabitq](https://jordanendres.com/cone-rabitq)
 - **Zenodo `v2.0.0` DOI:** [`10.5281/zenodo.25025078`](https://doi.org/10.5281/zenodo.25025078) *(Concept DOI: [`10.5281/zenodo.24975817`](https://doi.org/10.5281/zenodo.24975817); `v1.0.0`: [`10.5281/zenodo.24975818`](https://doi.org/10.5281/zenodo.24975818))*
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/benchmarks-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/benchmarks-light.svg">
+    <img alt="Cone-RaBitQ & SphereScan benchmarks on OpenAI-1536d IVF/HNSW and GIST-1M vs Meta Faiss 1.16.1" src="assets/benchmarks-light.svg" width="100%">
+  </picture>
+</p>
+
+### Headline Benchmarks (`v2.0.0`, AVX-512 & Identical Host Lists)
+
+| Benchmark / Host | Baseline | **Cone-RaBitQ / SphereScan** | Measured Gain |
+| :--- | :--- | :--- | :--- |
+| **OpenAI-1536d IVF-64** (`97.96%` R@10) | `Cone-RaBitQ-1b`: `5,380 QPS` (`19.03 MiB`) | **`SphereScan-16D-NR16-0.5b`: `7,382 QPS` (`9.88 MiB`)** | **`+37.2%` QPS · `1.92×` less RAM** |
+| **OpenAI-1536d HNSW `NbrBlk`** (`ef=48`) | `HNSW-FP32`: `6,572 QPS` (`92.3%` R@10) | **`SphereScan-16D-NR16-0.5b`: `16,987 QPS`** (`91.8%` R@10) | **`2.58×` throughput vs exact FP32** |
+| **GIST-1M (`1M × 960d`) vs Meta Faiss 1.16.1** | `Faiss` `k_f=64`: `640` reranks (`91.0%` / `96.7%`) | **`Cone-RaBitQ`: `118.0` / `126.4` reranks (`91.4%` / `97.4%`)** | **`5.43×` / `5.06×` fewer reranks + higher R@10** |
+| **Cross-Language Bit-Exact Parity** | IEEE-754 scalar reference | **`C++20` (AVX-512/AVX2) ↔ `Python` ↔ `WASM SIMD128`** | **`0.0f` max delta · 46 Lean 4 + Z3 proofs** |
 
 ## Core Primitives (`v2.0.0`)
 

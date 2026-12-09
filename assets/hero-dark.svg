@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-labelledby="cr-hero-dark-t cr-hero-dark-d">
+  <title id="cr-hero-dark-t">Cone-RaBitQ &amp; SphereScan</title>
+  <desc id="cr-hero-dark-d">Cone-Axis α* Projection · Exact Spherical–Wilson Bounds · Sub-1-Bit Kerdock K(4) Antipodal Codebooks</desc>
+  <defs>
+    <linearGradient id="cr-hero-dark-crown" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4C96FF"/>
+      <stop offset="20%" stop-color="#A8A7FF"/>
+      <stop offset="44%" stop-color="#FF62A1"/>
+      <stop offset="58%" stop-color="#FF595E"/>
+      <stop offset="76%" stop-color="#FFD22E"/>
+      <stop offset="90%" stop-color="#1CD173"/>
+      <stop offset="100%" stop-color="#79C7FF"/>
+    </linearGradient>
+    <clipPath id="cr-hero-dark-card-clip">
+      <rect x="8" y="8" width="1184" height="224" rx="18"/>
+    </clipPath>
+    <radialGradient id="cr-hero-dark-glow" cx="50%" cy="0%" r="72%">
+      <stop offset="0%" stop-color="#4C96FF" stop-opacity="0.16"/>
+      <stop offset="65%" stop-color="#4C96FF" stop-opacity="0.02"/>
+      <stop offset="100%" stop-color="#4C96FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cr-hero-dark-emb-bg" cx="42%" cy="34%" r="74%">
+      <stop offset="0%" stop-color="#17243E"/>
+      <stop offset="52%" stop-color="#0C1322"/>
+      <stop offset="100%" stop-color="#060A13"/>
+    </radialGradient>
+    <linearGradient id="cr-hero-dark-emb-rim" x1="14%" y1="86%" x2="86%" y2="14%">
+      <stop offset="0%" stop-color="#14B86B"/>
+      <stop offset="36%" stop-color="#3187FC"/>
+      <stop offset="72%" stop-color="#F09804"/>
+      <stop offset="100%" stop-color="#F33E3F"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-v1" x1="15%" y1="80%" x2="60%" y2="12%">
+      <stop offset="0%" stop-color="#14B86B"/>
+      <stop offset="38%" stop-color="#68CE2A"/>
+      <stop offset="70%" stop-color="#F29B06"/>
+      <stop offset="100%" stop-color="#F33E3F"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-v2" x1="30%" y1="88%" x2="92%" y2="50%">
+      <stop offset="0%" stop-color="#297CFF"/>
+      <stop offset="55%" stop-color="#3187FC"/>
+      <stop offset="100%" stop-color="#5AA8FF"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-cone" x1="512" y1="512" x2="726" y2="318" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#16BA76" stop-opacity="0.86"/>
+      <stop offset="48%" stop-color="#2E80FF" stop-opacity="0.86"/>
+      <stop offset="100%" stop-color="#7670F5" stop-opacity="0.90"/>
+    </linearGradient>
+    <linearGradient id="cr-hero-dark-emb-cap" x1="604" y1="231" x2="801" y2="449" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6A016" stop-opacity="0.90"/>
+      <stop offset="42%" stop-color="#F34244" stop-opacity="0.86"/>
+      <stop offset="100%" stop-color="#297CFF" stop-opacity="0.90"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="1184" height="224" rx="18" fill="#141619" stroke="#2C313C" stroke-width="1.2"/>
+  <g clip-path="url(#cr-hero-dark-card-clip)">
+    <rect x="8" y="8" width="1184" height="224" fill="url(#cr-hero-dark-glow)"/>
+    <rect x="8" y="8" width="1184" height="4" fill="url(#cr-hero-dark-crown)"/>
+  </g>
+  <g transform="translate(36.0,54.0) scale(0.13281)">
+    <circle cx="512" cy="512" r="494" fill="url(#cr-hero-dark-emb-bg)"/>
+    <circle cx="512" cy="512" r="494" fill="none" stroke="url(#cr-hero-dark-emb-rim)" stroke-width="18" opacity="0.72"/>
+    <circle cx="512" cy="512" r="392" fill="none" stroke="#6E94CC" stroke-width="8" opacity="0.34"/>
+    <path d="M 120 512 A 392 108 0 0 0 904 512" fill="none" stroke="#A6CAFF" stroke-width="9" opacity="0.42"/>
+    <path d="M 512 120 A 116 392 0 0 0 512 904" fill="none" stroke="#A6CAFF" stroke-width="9" opacity="0.38" transform="rotate(-14 512 512)"/>
+    <line x1="281" y1="720" x2="512" y2="512" stroke="#7DAEE8" stroke-width="11" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 156 701 C 107 645 90 566 89 490 C 88 413 111 335 155 271 C 198 207 262 156 333 128 C 404 100 483 87 554 111 C 561 111 560 122 553 122 C 482 123 412 135 351 167 C 290 198 237 245 199 301 C 161 358 138 424 131 492 C 125 561 140 630 165 696 C 169 703 159 708 156 701 Z" fill="url(#cr-hero-dark-emb-v1)"/>
+    <path d="M 915 540 C 926 612 901 685 864 749 C 826 813 769 867 701 900 C 634 933 556 945 482 935 C 409 925 335 900 286 847 C 280 842 286 833 293 837 C 355 868 419 890 485 891 C 552 893 618 879 677 850 C 736 821 788 778 827 725 C 867 671 889 607 904 539 C 904 532 915 533 915 540 Z" fill="url(#cr-hero-dark-emb-v2)"/>
+    <path d="M 512 512 L 605 231 L 801 449 Z" fill="url(#cr-hero-dark-emb-cone)"/>
+    <ellipse cx="726.5" cy="318.8" rx="95.7" ry="155.5" transform="rotate(-42 726.5 318.8)" fill="url(#cr-hero-dark-emb-cap)" stroke="#FFC43D" stroke-width="14"/>
+    <line x1="512" y1="512" x2="846" y2="211" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" opacity="0.95"/>
+    <path d="M 560 372 A 148 148 0 0 1 656 478" fill="none" stroke="#36E8B4" stroke-width="14" stroke-linecap="round"/>
+    <circle cx="512" cy="512" r="24" fill="#FFFFFF"/>
+  </g>
+  <g transform="translate(214.0,42.0)">
+    <path d="M 0 -6.5 A 6.5 6.5 0 0 1 6.5 0" fill="none" stroke="#4285F4" stroke-width="2.7"/>
+    <path d="M 6.5 0 A 6.5 6.5 0 0 1 0 6.5" fill="none" stroke="#EA4335" stroke-width="2.7"/>
+    <path d="M 0 6.5 A 6.5 6.5 0 0 1 -6.5 0" fill="none" stroke="#FBBC04" stroke-width="2.7"/>
+    <path d="M -6.5 0 A 6.5 6.5 0 0 1 0 -6.5" fill="none" stroke="#34A853" stroke-width="2.7"/>
+    <circle cx="0" cy="0" r="3.0" fill="#141619"/>
+  </g>
+  <text x="230" y="46.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" font-weight="700" letter-spacing="0.95" fill="#8EBCFF">HEADER-ONLY C++20 · AVX-512 / PYTHON / WASM SIMD128 · v2.0.0</text>
+  <text x="204" y="88" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" letter-spacing="-0.5" fill="#F0F2F5">Cone-RaBitQ &amp; SphereScan</text>
+  <text x="204" y="116" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#C7CDD6">Cone-Axis α* Projection · Exact Spherical–Wilson Bounds · Sub-1-Bit Kerdock K(4) Antipodal Codebooks</text>
+  <g transform="translate(204.0,152.0)">
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#1A1C20" stroke="#2C313C" stroke-width="1"/>
+    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#1CD173" opacity="0.9"/>
+    <circle cx="17" cy="19" r="4" fill="#1CD173"/>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#F0F2F5">7,382 QPS (+37.2%)</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#6FE8B0">IVF-64 · 1.92× less RAM</text>
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#245E46" stroke-width="0.6" opacity="0.55"/>
+  </g>
+  <g transform="translate(450.0,152.0)">
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#1A1C20" stroke="#2C313C" stroke-width="1"/>
+    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#4C96FF" opacity="0.9"/>
+    <circle cx="17" cy="19" r="4" fill="#4C96FF"/>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#F0F2F5">5.43× Less Rerank</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#8EBCFF">GIST-1M vs Faiss · +R@10</text>
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#2E4E80" stroke-width="0.6" opacity="0.55"/>
+  </g>
+  <g transform="translate(696.0,152.0)">
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#1A1C20" stroke="#2C313C" stroke-width="1"/>
+    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#8D8BFF" opacity="0.9"/>
+    <circle cx="17" cy="19" r="4" fill="#8D8BFF"/>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#F0F2F5">16,987 QPS HNSW</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#BCB9FF">NR16-0.5b NbrBlk · 2.58× FP32</text>
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#424087" stroke-width="0.6" opacity="0.55"/>
+  </g>
+  <g transform="translate(942.0,152.0)">
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#1A1C20" stroke="#2C313C" stroke-width="1"/>
+    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#FFD22E" opacity="0.9"/>
+    <circle cx="17" cy="19" r="4" fill="#FFD22E"/>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#F0F2F5">46 Lean 4 + Z3</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#FFE074">0.0f 3-way C++/Py/WASM parity</text>
+    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#6B561B" stroke-width="0.6" opacity="0.55"/>
+  </g>
+</svg>
