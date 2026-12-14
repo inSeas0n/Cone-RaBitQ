@@ -8,7 +8,8 @@
 
 <p align="center">
   <a href="https://github.com/inSeas0n/Cone-RaBitQ/releases/tag/v3.0.0"><img src="https://img.shields.io/github/v/release/inSeas0n/Cone-RaBitQ?style=flat-square&color=3085ff&label=Release" alt="Release v3.0.0"></a>
-  <a href="https://doi.org/10.5281/zenodo.24975817"><img src="https://img.shields.io/badge/Concept_DOI-10.5281%2Fzenodo.24975817-3085ff?style=flat-square" alt="Concept DOI"></a>
+  <a href="https://doi.org/10.5281/zenodo.25184750"><img src="https://img.shields.io/badge/v3.0.0_DOI-10.5281%2Fzenodo.25184750-3085ff?style=flat-square" alt="v3.0.0 DOI"></a>
+  <a href="https://doi.org/10.5281/zenodo.24975817"><img src="https://img.shields.io/badge/Concept_DOI-10.5281%2Fzenodo.24975817-5c6370?style=flat-square" alt="Concept DOI"></a>
   <a href="https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/Cone-RaBitQ/ci.yml?branch=main&style=flat-square&label=CI" alt="Cone-RaBitQ CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/Code-MIT-3085ff?style=flat-square" alt="Code License: MIT"></a>
   <a href="LICENSE-DATA-CC0"><img src="https://img.shields.io/badge/Data_%26_Proofs-CC0--1.0-30b89b?style=flat-square" alt="Data License: CC0-1.0"></a>
@@ -24,7 +25,7 @@
 `Cone-RaBitQ` is a lightweight, host-agnostic library of drop-in quantization, estimation, and pruning primitives across **Cosine**, **Inner Product (MIPS)**, and general unnormalized **$L_2$** search. It exposes composable mechanism-first primitives without imposing a storage engine or index container, plugging cleanly into `RaBitQ-Library`, `Faiss`, HNSW proximity graphs, GPU batch scanners, and multi-cone RAG runtimes.
 
 - **Showcase & Interactive Explorer:** [https://jordanendres.com/cone-rabitq](https://jordanendres.com/cone-rabitq)
-- **Zenodo Concept DOI (always resolves to latest):** [`10.5281/zenodo.24975817`](https://doi.org/10.5281/zenodo.24975817) *(Prior versions: `v2.0.0` [`10.5281/zenodo.25025078`](https://doi.org/10.5281/zenodo.25025078), `v1.0.0` [`10.5281/zenodo.24975818`](https://doi.org/10.5281/zenodo.24975818))*
+- **Zenodo `v3.0.0` DOI:** [`10.5281/zenodo.25184750`](https://doi.org/10.5281/zenodo.25184750) *(Concept DOI: [`10.5281/zenodo.24975817`](https://doi.org/10.5281/zenodo.24975817); `v2.0.0`: [`10.5281/zenodo.25025078`](https://doi.org/10.5281/zenodo.25025078); `v1.0.0`: [`10.5281/zenodo.24975818`](https://doi.org/10.5281/zenodo.24975818))*
 
 <p align="center">
   <picture>

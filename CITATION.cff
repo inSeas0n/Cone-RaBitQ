@@ -10,8 +10,11 @@ authors:
     orcid: "https://orcid.org/0009-0007-1081-324X"
 version: "3.0.0"
 date-released: "2026-12-14"
-doi: "10.5281/zenodo.24975817"
+doi: "10.5281/zenodo.25184750"
 identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25184750"
+    description: "Zenodo archival DOI for v3.0.0"
   - type: doi
     value: "10.5281/zenodo.24975817"
     description: "Zenodo concept DOI representing all versions (latest release)"
