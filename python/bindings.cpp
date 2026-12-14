@@ -474,6 +474,217 @@ nb::ndarray<nb::numpy, std::int32_t, nb::ndim<1>> py_score_spherescan_block32_ra
     return vec_to_numpy_1d(std::move(out));
 }
 
+nb::dict py_golay_leech_preset_info(GolayLeechPreset preset) {
+    const auto info = golay_leech_preset_info(preset);
+    nb::dict d;
+    d["name"] = std::string(info.name);
+    d["bits_per_dim"] = info.bits_per_dim;
+    d["block_dims"] = info.block_dims;
+    d["const_block_norm_sq"] = info.const_block_norm_sq;
+    return d;
+}
+
+nb::dict py_encode_golay_leech_batch(
+    F32Arr2D vectors,
+    F32Arr1D mean_vec,
+    const Rotator& rotator,
+    GolayLeechPreset preset,
+    bool preserve_m1_exact) {
+    const std::size_t n = vectors.shape(0);
+    const std::size_t dims = vectors.shape(1);
+    if (dims != rotator.dims() || mean_vec.shape(0) != dims) {
+        throw std::invalid_argument("encode_golay_leech_batch: dimension mismatch with rotator/mean_vec.");
+    }
+    auto batch = encode_golay_leech_batch(
+        std::span<const float>(vectors.data(), n * dims),
+        n,
+        std::span<const float>(mean_vec.data(), dims),
+        rotator,
+        preset,
+        preserve_m1_exact);
+    nb::dict d;
+    d["preset"] = batch.preset;
+    d["num_vectors"] = batch.num_vectors;
+    d["dims"] = batch.dims;
+    d["rotated_dims"] = batch.rotated_dims;
+    d["n_blk24"] = batch.n_blk24;
+    d["n_blk24_pad"] = batch.n_blk24_pad;
+    d["num_blocks"] = batch.num_blocks;
+    d["codes_stripe"] = vec_to_numpy_1d(std::move(batch.codes_stripe));
+    d["codes_stripe_m2"] = vec_to_numpy_1d(std::move(batch.codes_stripe_m2));
+    d["codes_row_m2"] = vec_to_numpy_1d(std::move(batch.codes_row_m2));
+    d["scales"] = vec_to_numpy_1d(std::move(batch.scales));
+    d["c_est_raw"] = vec_to_numpy_1d(std::move(batch.c_est_raw));
+    d["bias_x_mu"] = vec_to_numpy_1d(std::move(batch.bias_x_mu));
+    d["x_norm_sq"] = vec_to_numpy_1d(std::move(batch.x_norm_sq));
+    d["res_norm"] = vec_to_numpy_1d(std::move(batch.res_norm));
+    d["alignment_c"] = vec_to_numpy_1d(std::move(batch.alignment_c));
+    d["tan_theta"] = vec_to_numpy_1d(std::move(batch.tan_theta));
+    d["scales_s2"] = vec_to_numpy_1d(std::move(batch.scales_s2));
+    d["c_est_raw_s2"] = vec_to_numpy_1d(std::move(batch.c_est_raw_s2));
+    d["alignment_c_s2"] = vec_to_numpy_1d(std::move(batch.alignment_c_s2));
+    d["tan_theta_s2"] = vec_to_numpy_1d(std::move(batch.tan_theta_s2));
+    return d;
+}
+
+nb::dict py_build_golay_sextet_lut(
+    F32Arr1D q_rot,
+    std::size_t n_blk24_pad,
+    std::uint8_t q_max) {
+    std::vector<std::uint8_t> lut(n_blk24_pad * 4u * 64u, 0);
+    const auto meta = build_golay_sextet_lut(
+        std::span<const float>(q_rot.data(), q_rot.shape(0)),
+        n_blk24_pad, lut, q_max);
+    nb::dict d;
+    d["lut"] = vec_to_numpy_1d(std::move(lut));
+    d["delta"] = meta.delta;
+    d["lo_total"] = meta.lo_total;
+    d["eta_lut_max"] = meta.eta_lut_max;
+    d["n_blk24_pad"] = meta.n_blk24_pad;
+    d["q_max"] = meta.q_max;
+    d["is_zero"] = meta.is_zero;
+    return d;
+}
+
+nb::dict py_build_leech_shape3_lut(
+    F32Arr1D q_rot,
+    std::size_t n_blk24_pad) {
+    std::vector<std::uint8_t> sex_lut(n_blk24_pad * 4u * 64u, 0);
+    std::vector<std::uint8_t> spk_lut(n_blk24_pad * 64u, 0);
+    const auto meta = build_leech_shape3_lut(
+        std::span<const float>(q_rot.data(), q_rot.shape(0)),
+        n_blk24_pad, sex_lut, spk_lut);
+    nb::dict d;
+    d["sex_lut"] = vec_to_numpy_1d(std::move(sex_lut));
+    d["spk_lut"] = vec_to_numpy_1d(std::move(spk_lut));
+    d["delta"] = meta.delta;
+    d["lo_total"] = meta.lo_total;
+    d["eta_lut_max"] = meta.eta_lut_max;
+    d["eta_sex"] = meta.eta_sex;
+    d["eta_spk"] = meta.eta_spk;
+    d["n_blk24_pad"] = meta.n_blk24_pad;
+    d["q_max"] = meta.q_max;
+    d["is_zero"] = meta.is_zero;
+    return d;
+}
+
+std::tuple<nb::ndarray<nb::numpy, float, nb::ndim<1>>,
+           nb::ndarray<nb::numpy, std::int32_t, nb::ndim<1>>>
+py_score_golay_leech_blocks_impl(
+    GolayLeechPreset preset,
+    std::size_t num_vectors,
+    std::size_t n_blk24_pad,
+    U8Arr1D codes_stripe,
+    U8Arr1D codes_stripe_m2,
+    U8Arr1D sex_lut,
+    U8Arr1D spk_lut,
+    F32Arr1D scales,
+    F32Arr1D c_est_raw,
+    float delta,
+    float lo_total,
+    float bias_scale,
+    float query_bias,
+    bool force_scalar) {
+    const std::size_t num_blocks = (num_vectors + kGolayBlockSize - 1u) / kGolayBlockSize;
+    const std::size_t bpv = golay_primary_bytes_per_vec(n_blk24_pad, preset);
+    if (codes_stripe.shape(0) < num_blocks * bpv * kGolayBlockSize) {
+        throw std::invalid_argument("score_golay_leech_blocks: codes_stripe buffer too small.");
+    }
+    if (sex_lut.shape(0) < n_blk24_pad * 4u * 64u) {
+        throw std::invalid_argument("score_golay_leech_blocks: sex_lut buffer too small.");
+    }
+    if (preset == GolayLeechPreset::LeechShape3_075b && spk_lut.shape(0) < n_blk24_pad * 64u) {
+        throw std::invalid_argument("score_golay_leech_blocks: spk_lut buffer too small.");
+    }
+    if (preset == GolayLeechPreset::TwoGolay_100b &&
+        codes_stripe_m2.shape(0) < num_blocks * (n_blk24_pad / 2u) * 3u * kGolayBlockSize) {
+        throw std::invalid_argument("score_golay_leech_blocks: codes_stripe_m2 buffer too small.");
+    }
+    if (scales.shape(0) < num_vectors || c_est_raw.shape(0) < num_vectors) {
+        throw std::invalid_argument("score_golay_leech_blocks: scales/c_est_raw too small.");
+    }
+
+    const std::size_t m2_bpv = (n_blk24_pad / 2u) * 3u;
+    const double lo_eff = (preset == GolayLeechPreset::TwoGolay_100b)
+                              ? (5.0 * static_cast<double>(lo_total))
+                              : static_cast<double>(lo_total);
+
+    std::vector<float> scores(num_vectors, 0.0f);
+    std::vector<std::int32_t> raw_all(num_vectors, 0);
+    alignas(64) std::int32_t raw64[64];
+
+    for (std::size_t blk = 0; blk < num_blocks; ++blk) {
+        const std::uint8_t* p1 = codes_stripe.data() + blk * bpv * kGolayBlockSize;
+        if (preset == GolayLeechPreset::GolayG8_033b) {
+            if (force_scalar) score_g8_block64_raw_scalar(p1, sex_lut.data(), n_blk24_pad, raw64);
+            else score_g8_block64_raw(p1, sex_lut.data(), n_blk24_pad, raw64);
+        } else if (preset == GolayLeechPreset::GolayG24_050b ||
+                   preset == GolayLeechPreset::ProgressiveTwoGolay) {
+            if (force_scalar) score_g24_block64_raw_scalar(p1, sex_lut.data(), n_blk24_pad, raw64);
+            else score_g24_block64_raw(p1, sex_lut.data(), n_blk24_pad, raw64);
+        } else if (preset == GolayLeechPreset::LeechShape3_075b) {
+            if (force_scalar) score_leech_shape3_block64_raw_scalar(p1, sex_lut.data(), spk_lut.data(), n_blk24_pad, raw64);
+            else score_leech_shape3_block64_raw(p1, sex_lut.data(), spk_lut.data(), n_blk24_pad, raw64);
+        } else {
+            const std::uint8_t* p2 = codes_stripe_m2.data() + blk * m2_bpv * kGolayBlockSize;
+            if (force_scalar) score_2xgolay_block64_raw_scalar(p1, p2, sex_lut.data(), n_blk24_pad, raw64);
+            else score_2xgolay_block64_raw(p1, p2, sex_lut.data(), n_blk24_pad, raw64);
+        }
+        const std::size_t base = blk * kGolayBlockSize;
+        const std::size_t lim = std::min(kGolayBlockSize, num_vectors - base);
+        for (std::size_t l = 0; l < lim; ++l) {
+            const std::size_t idx = base + l;
+            raw_all[idx] = raw64[l];
+            const double inner =
+                static_cast<double>(delta) * static_cast<double>(raw64[l]) + lo_eff;
+            scores[idx] = static_cast<float>(
+                static_cast<double>(scales.data()[idx]) * inner +
+                static_cast<double>(bias_scale) * static_cast<double>(c_est_raw.data()[idx]) +
+                static_cast<double>(query_bias));
+        }
+    }
+    return {vec_to_numpy_1d(std::move(scores)), vec_to_numpy_1d(std::move(raw_all))};
+}
+
+nb::ndarray<nb::numpy, float, nb::ndim<1>> py_score_progressive_2xgolay_stage2(
+    I32Arr1D cand_indices,
+    I32Arr1D cand_raw_a1,
+    U8Arr1D codes_row_m2,
+    U8Arr1D sex_lut,
+    F32Arr1D scales_s2,
+    F32Arr1D c_est_raw_s2,
+    std::size_t n_blk24_pad,
+    double delta,
+    double lo_total,
+    double alpha) {
+    const std::size_t k = cand_indices.shape(0);
+    if (cand_raw_a1.shape(0) < k) {
+        throw std::invalid_argument("score_progressive_2xgolay_stage2: cand_raw_a1 shorter than cand_indices.");
+    }
+    if (sex_lut.shape(0) < n_blk24_pad * 4u * 64u) {
+        throw std::invalid_argument("score_progressive_2xgolay_stage2: sex_lut too small.");
+    }
+    const std::size_t row_bytes = (n_blk24_pad / 2u) * 3u;
+    std::vector<float> out(k, 0.0f);
+    for (std::size_t c = 0; c < k; ++c) {
+        const std::int32_t raw_idx = cand_indices.data()[c];
+        if (raw_idx < 0) continue;
+        const std::size_t idx = static_cast<std::size_t>(raw_idx);
+        if ((idx + 1u) * row_bytes > codes_row_m2.shape(0) ||
+            idx >= scales_s2.shape(0) || idx >= c_est_raw_s2.shape(0)) {
+            throw std::out_of_range("score_progressive_2xgolay_stage2: candidate index out of range.");
+        }
+        const std::int32_t raw_a2 = score_g24_row_raw(
+            codes_row_m2.data() + idx * row_bytes, sex_lut.data(), n_blk24_pad);
+        const std::int32_t raw_a12 = 3 * cand_raw_a1.data()[c] + 2 * raw_a2;
+        const double inner12 = delta * static_cast<double>(raw_a12) + 5.0 * lo_total;
+        out[c] = static_cast<float>(
+            static_cast<double>(scales_s2.data()[idx]) * inner12 -
+            alpha * static_cast<double>(c_est_raw_s2.data()[idx]));
+    }
+    return vec_to_numpy_1d(std::move(out));
+}
+
 } // namespace
 
 NB_MODULE(_cone_rabitq_ext, m) {
@@ -483,12 +694,14 @@ NB_MODULE(_cone_rabitq_ext, m) {
     m.attr("BLOCK_SIZE") = kBlockSize;
     m.attr("SPHERESCAN_BLOCK_SIZE") = kSphereScanBlockSize;
     m.attr("SPHERESCAN_BLOCK_SIZE32") = kSphereScanBlockSize32;
+    m.attr("GOLAY_BLOCK_SIZE") = kGolayBlockSize;
     m.attr("GROUP_DIMS") = kGroupDims;
     m.attr("PLANE1_TAU_Z") = kPlane1TauZ;
     m.attr("WILSON_U_768_1E3") = kWilsonU768_1e3;
     m.attr("WILSON_U_768_1E4") = kWilsonU768_1e4;
 
     m.def("active_simd_backend", &active_simd_backend);
+    m.def("active_golay_simd_backend", &active_golay_simd_backend);
 
     nb::enum_<Metric>(m, "Metric")
         .value("Cosine", Metric::Cosine)
@@ -513,6 +726,13 @@ NB_MODULE(_cone_rabitq_ext, m) {
     nb::enum_<SphereScanLutPrecision>(m, "SphereScanLutPrecision")
         .value("Signed7Bit", SphereScanLutPrecision::Signed7Bit)
         .value("Signed8Bit", SphereScanLutPrecision::Signed8Bit);
+
+    nb::enum_<GolayLeechPreset>(m, "GolayLeechPreset")
+        .value("GolayG8_033b", GolayLeechPreset::GolayG8_033b)
+        .value("GolayG24_050b", GolayLeechPreset::GolayG24_050b)
+        .value("LeechShape3_075b", GolayLeechPreset::LeechShape3_075b)
+        .value("TwoGolay_100b", GolayLeechPreset::TwoGolay_100b)
+        .value("ProgressiveTwoGolay", GolayLeechPreset::ProgressiveTwoGolay);
 
     m.def("is_wht3_mix3_dim", &is_wht3_mix3_dim, nb::arg("dims"));
     m.def("is_kronecker_hadamard_dim", &is_kronecker_hadamard_dim, nb::arg("dims"));
@@ -699,4 +919,52 @@ NB_MODULE(_cone_rabitq_ext, m) {
                 block_codes, lut, num_subspaces, 128u, 63u, true);
         },
         nb::arg("block_codes"), nb::arg("lut"), nb::arg("num_subspaces"));
+
+    // v3.0.0 Algebraic Golay/Leech & Progressive Split-Slab 2xGolay FastScan
+    m.def("golay_leech_preset_info", &py_golay_leech_preset_info, nb::arg("preset"));
+    m.def("golay_num_blocks24", &golay_num_blocks24, nb::arg("dims"));
+    m.def("golay_padded_blocks24", &golay_padded_blocks24, nb::arg("dims"), nb::arg("preset"));
+    m.def("twogolay_block_norm_sq", &twogolay_block_norm_sq, nb::arg("m1"), nb::arg("m2"));
+    m.def("encode_golay_leech_batch", &py_encode_golay_leech_batch,
+          nb::arg("vectors"), nb::arg("mean_vec"), nb::arg("rotator"),
+          nb::arg("preset") = GolayLeechPreset::GolayG24_050b,
+          nb::arg("preserve_m1_exact") = false);
+    m.def("build_golay_sextet_lut", &py_build_golay_sextet_lut,
+          nb::arg("q_rot"), nb::arg("n_blk24_pad"), nb::arg("q_max") = 255u);
+    m.def("build_leech_shape3_lut", &py_build_leech_shape3_lut,
+          nb::arg("q_rot"), nb::arg("n_blk24_pad"));
+    m.def(
+        "score_golay_leech_blocks",
+        [](GolayLeechPreset preset, std::size_t num_vectors, std::size_t n_blk24_pad,
+           U8Arr1D codes_stripe, U8Arr1D codes_stripe_m2, U8Arr1D sex_lut, U8Arr1D spk_lut,
+           F32Arr1D scales, F32Arr1D c_est_raw, float delta, float lo_total,
+           float bias_scale, float query_bias) {
+            return py_score_golay_leech_blocks_impl(
+                preset, num_vectors, n_blk24_pad, codes_stripe, codes_stripe_m2,
+                sex_lut, spk_lut, scales, c_est_raw, delta, lo_total,
+                bias_scale, query_bias, false);
+        },
+        nb::arg("preset"), nb::arg("num_vectors"), nb::arg("n_blk24_pad"),
+        nb::arg("codes_stripe"), nb::arg("codes_stripe_m2"), nb::arg("sex_lut"), nb::arg("spk_lut"),
+        nb::arg("scales"), nb::arg("c_est_raw"), nb::arg("delta"), nb::arg("lo_total"),
+        nb::arg("bias_scale") = 0.0f, nb::arg("query_bias") = 0.0f);
+    m.def(
+        "score_golay_leech_blocks_scalar",
+        [](GolayLeechPreset preset, std::size_t num_vectors, std::size_t n_blk24_pad,
+           U8Arr1D codes_stripe, U8Arr1D codes_stripe_m2, U8Arr1D sex_lut, U8Arr1D spk_lut,
+           F32Arr1D scales, F32Arr1D c_est_raw, float delta, float lo_total,
+           float bias_scale, float query_bias) {
+            return py_score_golay_leech_blocks_impl(
+                preset, num_vectors, n_blk24_pad, codes_stripe, codes_stripe_m2,
+                sex_lut, spk_lut, scales, c_est_raw, delta, lo_total,
+                bias_scale, query_bias, true);
+        },
+        nb::arg("preset"), nb::arg("num_vectors"), nb::arg("n_blk24_pad"),
+        nb::arg("codes_stripe"), nb::arg("codes_stripe_m2"), nb::arg("sex_lut"), nb::arg("spk_lut"),
+        nb::arg("scales"), nb::arg("c_est_raw"), nb::arg("delta"), nb::arg("lo_total"),
+        nb::arg("bias_scale") = 0.0f, nb::arg("query_bias") = 0.0f);
+    m.def("score_progressive_2xgolay_stage2", &py_score_progressive_2xgolay_stage2,
+          nb::arg("cand_indices"), nb::arg("cand_raw_a1"), nb::arg("codes_row_m2"),
+          nb::arg("sex_lut"), nb::arg("scales_s2"), nb::arg("c_est_raw_s2"),
+          nb::arg("n_blk24_pad"), nb::arg("delta"), nb::arg("lo_total"), nb::arg("alpha"));
 }

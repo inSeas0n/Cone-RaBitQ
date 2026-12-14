@@ -1,0 +1,250 @@
+{
+  "device": "NVIDIA GeForce RTX 4070 Ti SUPER",
+  "lop3_g24_parity_mismatches_4096": 0,
+  "l2_flush_mib": 128,
+  "datasets": [
+    {
+      "dataset": "openai1536_100k",
+      "N": 100000,
+      "D": 1536,
+      "metric": "cosine",
+      "elapsed_s": 131.1271168999956,
+      "rows": [
+        {
+          "method": "FP16-Dense",
+          "bits_per_dim": 16.0,
+          "bytes_per_vec": 3072,
+          "warm_ms": 0.47811201214790344,
+          "cold_ms": 0.532480001449585,
+          "warm_bvecs_s": 0.20915600833945397,
+          "cold_bvecs_s": 0.18780048025797638,
+          "cold_gb_s": 576.9230753525034
+        },
+        {
+          "method": "Cone-RaBitQ-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 192,
+          "warm_ms": 0.028672000393271446,
+          "cold_ms": 0.05939200147986412,
+          "warm_bvecs_s": 3.4877231664473376,
+          "cold_bvecs_s": 1.6837284063225813,
+          "cold_gb_s": 336.74568126451624
+        },
+        {
+          "method": "Cone-GFNI-Golay-[24,8,8]-0.333b",
+          "bits_per_dim": 0.3333333333333333,
+          "bytes_per_vec": 64,
+          "warm_ms": 0.019392000511288643,
+          "cold_ms": 0.035840000957250595,
+          "warm_bvecs_s": 5.156765540604598,
+          "cold_bvecs_s": 2.7901784969056913,
+          "cold_gb_s": 200.89285177720976
+        },
+        {
+          "method": "Cone-GFNI-Golay-G24-0.500b",
+          "bits_per_dim": 0.5,
+          "bytes_per_vec": 96,
+          "warm_ms": 0.03891199827194214,
+          "cold_ms": 0.04095999896526337,
+          "warm_bvecs_s": 2.5699014299172074,
+          "cold_bvecs_s": 2.4414063116751112,
+          "cold_gb_s": 253.90625641421153
+        },
+        {
+          "method": "Cone-GFNI-Leech-Shape3-0.750b",
+          "bits_per_dim": 0.75,
+          "bytes_per_vec": 144,
+          "warm_ms": 0.053247999399900436,
+          "cold_ms": 0.05427199974656105,
+          "warm_bvecs_s": 1.878004828857232,
+          "cold_bvecs_s": 1.8425707633214032,
+          "cold_gb_s": 280.07075602485327
+        },
+        {
+          "method": "Cone-GFNI-2xGolay-1.000b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 192,
+          "warm_ms": 0.053247999399900436,
+          "cold_ms": 0.05632000043988228,
+          "warm_bvecs_s": 1.878004828857232,
+          "cold_bvecs_s": 1.7755681679502668,
+          "cold_gb_s": 355.1136335900534
+        },
+        {
+          "method": "Cone-Progressive-2xGolay (2% Stg2)",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 192,
+          "survivors": 1972,
+          "survivor_pct": 1.972,
+          "warm_ms": 0.060416001826524734,
+          "cold_ms": 0.060416001826524734,
+          "warm_bvecs_s": 1.6551906279256055,
+          "cold_bvecs_s": 1.6551906279256055,
+          "cold_gb_s": 178.76058781596538
+        }
+      ]
+    },
+    {
+      "dataset": "gist_1000k",
+      "N": 1000000,
+      "D": 960,
+      "metric": "l2",
+      "elapsed_s": 82.51397840000573,
+      "rows": [
+        {
+          "method": "FP16-Dense",
+          "bits_per_dim": 16.0,
+          "bytes_per_vec": 1920,
+          "warm_ms": 6.866943836212158,
+          "cold_ms": 6.796288013458252,
+          "warm_bvecs_s": 0.14562518987363748,
+          "cold_bvecs_s": 0.14713914390028268,
+          "cold_gb_s": 282.5071562885427
+        },
+        {
+          "method": "Cone-RaBitQ-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 120,
+          "warm_ms": 0.2396160066127777,
+          "cold_ms": 0.24166400730609894,
+          "warm_bvecs_s": 4.173343901920592,
+          "cold_bvecs_s": 4.137976569814014,
+          "cold_gb_s": 529.6610009361938
+        },
+        {
+          "method": "Cone-GFNI-Golay-[24,8,8]-0.333b",
+          "bits_per_dim": 0.3333333333333333,
+          "bytes_per_vec": 40,
+          "warm_ms": 0.11878400295972824,
+          "cold_ms": 0.11776000261306763,
+          "warm_bvecs_s": 8.418642031612906,
+          "cold_bvecs_s": 8.49184763765479,
+          "cold_gb_s": 407.60868660742983
+        },
+        {
+          "method": "Cone-GFNI-Golay-G24-0.500b",
+          "bits_per_dim": 0.5,
+          "bytes_per_vec": 60,
+          "warm_ms": 0.16281600296497345,
+          "cold_ms": 0.1658879965543747,
+          "warm_bvecs_s": 6.141902403875678,
+          "cold_bvecs_s": 6.028163705456654,
+          "cold_gb_s": 409.91513197105246
+        },
+        {
+          "method": "Cone-GFNI-Leech-Shape3-0.750b",
+          "bits_per_dim": 0.75,
+          "bytes_per_vec": 96,
+          "warm_ms": 0.2539519965648651,
+          "cold_ms": 0.2549760043621063,
+          "warm_bvecs_s": 3.93775206939386,
+          "cold_bvecs_s": 3.921937683907861,
+          "cold_gb_s": 407.8815191264175
+        },
+        {
+          "method": "Cone-GFNI-2xGolay-1.000b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 120,
+          "warm_ms": 0.26009601354599,
+          "cold_ms": 0.26419198513031006,
+          "warm_bvecs_s": 3.8447340517319417,
+          "cold_bvecs_s": 3.785126182032964,
+          "cold_gb_s": 484.49615130021937
+        },
+        {
+          "method": "Cone-Progressive-2xGolay (2% Stg2)",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 120,
+          "survivors": 19904,
+          "survivor_pct": 1.9904,
+          "warm_ms": 0.1955839991569519,
+          "cold_ms": 0.20070399343967438,
+          "warm_bvecs_s": 5.1128926921957545,
+          "cold_bvecs_s": 4.982461897553474,
+          "cold_gb_s": 358.7372566238501
+        }
+      ]
+    },
+    {
+      "dataset": "t2i_200k",
+      "N": 200000,
+      "D": 200,
+      "metric": "cosine",
+      "elapsed_s": 18.29087840000284,
+      "rows": [
+        {
+          "method": "FP16-Dense",
+          "bits_per_dim": 16.0,
+          "bytes_per_vec": 400,
+          "warm_ms": 0.1454080045223236,
+          "cold_ms": 0.15564799308776855,
+          "warm_bvecs_s": 1.3754400980676085,
+          "cold_bvecs_s": 1.2849507149586037,
+          "cold_gb_s": 513.9802859834415
+        },
+        {
+          "method": "Cone-RaBitQ-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 28,
+          "warm_ms": 0.017055999487638474,
+          "cold_ms": 0.020479999482631683,
+          "warm_bvecs_s": 11.726079151500457,
+          "cold_bvecs_s": 9.765625246700445,
+          "cold_gb_s": 351.562508881216
+        },
+        {
+          "method": "Cone-GFNI-Golay-[24,8,8]-0.333b",
+          "bits_per_dim": 0.3333333333333333,
+          "bytes_per_vec": 12,
+          "warm_ms": 0.016383999958634377,
+          "cold_ms": 0.015359999611973763,
+          "warm_bvecs_s": 12.207031280819791,
+          "cold_bvecs_s": 13.02083366226726,
+          "cold_gb_s": 260.4166732453452
+        },
+        {
+          "method": "Cone-GFNI-Golay-G24-0.500b",
+          "bits_per_dim": 0.5,
+          "bytes_per_vec": 24,
+          "warm_ms": 0.026623999699950218,
+          "cold_ms": 0.026623999699950218,
+          "warm_bvecs_s": 7.512019315428928,
+          "cold_bvecs_s": 7.512019315428928,
+          "cold_gb_s": 240.3846180937257
+        },
+        {
+          "method": "Cone-GFNI-Leech-Shape3-0.750b",
+          "bits_per_dim": 0.75,
+          "bytes_per_vec": 36,
+          "warm_ms": 0.035840000957250595,
+          "cold_ms": 0.03481600061058998,
+          "warm_bvecs_s": 5.580356993811383,
+          "cold_bvecs_s": 5.744485193373015,
+          "cold_gb_s": 252.7573485084127
+        },
+        {
+          "method": "Cone-GFNI-2xGolay-1.000b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 48,
+          "warm_ms": 0.035840000957250595,
+          "cold_ms": 0.03481600061058998,
+          "warm_bvecs_s": 5.580356993811383,
+          "cold_bvecs_s": 5.744485193373015,
+          "cold_gb_s": 321.69117082888886
+        },
+        {
+          "method": "Cone-Progressive-2xGolay (2% Stg2)",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 48,
+          "survivors": 3982,
+          "survivor_pct": 1.991,
+          "warm_ms": 0.035840000957250595,
+          "cold_ms": 0.03686400130391121,
+          "warm_bvecs_s": 5.580356993811383,
+          "cold_bvecs_s": 5.425347030323058,
+          "cold_gb_s": 195.31249309163007
+        }
+      ]
+    }
+  ]
+}

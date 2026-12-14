@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-labelledby="cr-hero-light-t cr-hero-light-d">
-  <title id="cr-hero-light-t">Cone-RaBitQ &amp; SphereScan</title>
-  <desc id="cr-hero-light-d">Cone-Axis α* Projection · Exact Spherical–Wilson Bounds · Sub-1-Bit Kerdock K(4) Antipodal Codebooks</desc>
+  <title id="cr-hero-light-t">Cone-RaBitQ v3.0.0</title>
+  <desc id="cr-hero-light-d">Cone-Axis α* · Spherical–Wilson · 24D GFNI-Golay/Leech &amp; Progressive 2xGolay · SphereScan</desc>
   <defs>
     <linearGradient id="cr-hero-light-crown" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#3085FF"/>
@@ -197,39 +197,39 @@
     <path d="M -6.5 0 A 6.5 6.5 0 0 1 0 -6.5" fill="none" stroke="#34A853" stroke-width="2.7"/>
     <circle cx="0" cy="0" r="3.0" fill="#FFFFFF"/>
   </g>
-  <text x="230" y="46.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" font-weight="700" letter-spacing="0.95" fill="#1557C9">HEADER-ONLY C++20 · AVX-512 / PYTHON / WASM SIMD128 · v2.0.0</text>
-  <text x="204" y="88" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" letter-spacing="-0.5" fill="#181A1D">Cone-RaBitQ &amp; SphereScan</text>
-  <text x="204" y="116" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#3B4048">Cone-Axis α* Projection · Exact Spherical–Wilson Bounds · Sub-1-Bit Kerdock K(4) Antipodal Codebooks</text>
+  <text x="230" y="46.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" font-weight="700" letter-spacing="0.95" fill="#1557C9">HEADER-ONLY C++20 · AVX-512+GFNI / CUDA sm_89 / WASM · v3.0.0</text>
+  <text x="204" y="88" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" letter-spacing="-0.5" fill="#181A1D">Cone-RaBitQ · GFNI-Golay/Leech</text>
+  <text x="204" y="116" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#3B4048">Cone-Axis α* · Exact Spherical–Wilson · Algebraic 24D Golay/Leech &amp; Progressive 2xGolay · SphereScan</text>
   <g transform="translate(204.0,152.0)">
     <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
     <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#01AD57" opacity="0.9"/>
     <circle cx="17" cy="19" r="4" fill="#01AD57"/>
-    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">7,382 QPS (+37.2%)</text>
-    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#0A7740">IVF-64 · 1.92× less RAM</text>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">1,887 QPS (+70.2%)</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#0A7740">GIST-1M Leech-0.75b (L3)</text>
     <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#9CE3C8" stroke-width="0.6" opacity="0.55"/>
   </g>
   <g transform="translate(450.0,152.0)">
     <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
     <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#3085FF" opacity="0.9"/>
     <circle cx="17" cy="19" r="4" fill="#3085FF"/>
-    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">5.43× Less Rerank</text>
-    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#1557C9">GIST-1M vs Faiss · +R@10</text>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">453 Reranks (-74.5%)</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#1557C9">GFNI-2xGolay · 0 B codebook</text>
     <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#B8D4FF" stroke-width="0.6" opacity="0.55"/>
   </g>
   <g transform="translate(696.0,152.0)">
     <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
     <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#7472FE" opacity="0.9"/>
     <circle cx="17" cy="19" r="4" fill="#7472FE"/>
-    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">16,987 QPS HNSW</text>
-    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#4D48D6">NR16-0.5b NbrBlk · 2.58× FP32</text>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">8.49 Bvecs/s (57.6×)</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#4D48D6">RTX sm_89 lop3 vs FP16</text>
     <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#C7C6FF" stroke-width="0.6" opacity="0.55"/>
   </g>
   <g transform="translate(942.0,152.0)">
     <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#F3F5F8" stroke="#E3E7EE" stroke-width="1"/>
     <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#E5A000" opacity="0.9"/>
     <circle cx="17" cy="19" r="4" fill="#E5A000"/>
-    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">46 Lean 4 + Z3</text>
-    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#945200">0.0f 3-way C++/Py/WASM parity</text>
+    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#181A1D">61 Lean 4 + Z3</text>
+    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#945200">0 sorryAx · cross-ISA parity</text>
     <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#FCDFA0" stroke-width="0.6" opacity="0.55"/>
   </g>
 </svg>

@@ -1027,17 +1027,183 @@ void test_spherescan_all_presets_and_overflow_safety() {
     }
 }
 
+void test_golay_leech_all_presets_bit_exact_and_progressive() {
+    using namespace cone_rabitq;
+    const auto& tb = golay_tables();
+
+    // 1. Verify exact weight enumerators of [24, 8, 8] and G24 [24, 12, 8] + 5-value norm lattice.
+    std::array<int, 25> w8{};
+    for (std::size_t m = 0; m < 256u; ++m) {
+        w8[detail::popcount24(tb.g8_bits[m])]++;
+    }
+    EXPECT(w8[0] == 1 && w8[8] == 39 && w8[12] == 176 && w8[16] == 39 && w8[24] == 1);
+
+    std::array<int, 25> w24{};
+    for (std::size_t m = 0; m < 4096u; ++m) {
+        w24[tb.g24_wt[m]]++;
+    }
+    EXPECT(w24[0] == 1 && w24[8] == 759 && w24[12] == 2576 && w24[16] == 759 && w24[24] == 1);
+
+    for (std::uint16_t m1 = 0; m1 < 4096u; m1 += 17u) {
+        for (std::uint16_t m2 = 0; m2 < 4096u; m2 += 131u) {
+            const std::uint32_t ns = twogolay_block_norm_sq(m1, m2);
+            EXPECT(ns == 24u || ns == 216u || ns == 312u || ns == 408u || ns == 600u);
+        }
+    }
+
+    // 2. Test exact-24D (D=768, D=1536) and padded non-24D (D=200) across ALL 5 presets!
+    std::mt19937 rng(20261214u);
+    std::normal_distribution<float> nd(0.0f, 1.0f);
+
+    for (std::size_t D : {std::size_t{200u}, std::size_t{768u}, std::size_t{1536u}}) {
+        const std::size_t N = 135u; // non-multiple of 64 -> tests partial tail stripe too!
+        std::vector<float> mu(D, 0.0f);
+        for (std::size_t d = 0; d < D; ++d) mu[d] = 0.25f * nd(rng);
+        std::vector<float> vecs(N * D, 0.0f);
+        for (std::size_t i = 0; i < N; ++i) {
+            for (std::size_t d = 0; d < D; ++d) {
+                vecs[i * D + d] = mu[d] + nd(rng);
+            }
+        }
+        std::vector<float> q_raw(D, 0.0f);
+        for (std::size_t d = 0; d < D; ++d) q_raw[d] = mu[d] + nd(rng);
+
+        Rotator rot(D, RotatorKind::KroneckerHadamard, kDefaultRotSeed);
+        std::vector<float> q_rot(rot.padded_dims(), 0.0f);
+        rot.rotate_f32(q_raw, q_rot);
+
+        const auto alpha_meta = compute_alpha_star_projection(q_raw, mu);
+
+        for (auto preset : {
+                 GolayLeechPreset::GolayG8_033b,
+                 GolayLeechPreset::GolayG24_050b,
+                 GolayLeechPreset::LeechShape3_075b,
+                 GolayLeechPreset::TwoGolay_100b,
+                 GolayLeechPreset::ProgressiveTwoGolay,
+             }) {
+            const auto batch = encode_golay_leech_batch(vecs, N, mu, rot, preset, false);
+            EXPECT(batch.num_vectors == N);
+
+            std::vector<std::uint8_t> sex_lut(batch.n_blk24_pad * 4u * 64u, 0);
+            std::vector<std::uint8_t> spk_lut(
+                preset == GolayLeechPreset::LeechShape3_075b ? batch.n_blk24_pad * 64u : 0u, 0);
+
+            float delta = 0.0f;
+            float lo_total = 0.0f;
+            float eta_lut = 0.0f;
+            if (preset == GolayLeechPreset::LeechShape3_075b) {
+                const auto m = build_leech_shape3_lut(q_rot, batch.n_blk24_pad, sex_lut, spk_lut);
+                EXPECT(!m.is_zero);
+                delta = m.delta;
+                lo_total = m.lo_total;
+                eta_lut = m.eta_lut_max;
+            } else {
+                const auto m = build_golay_sextet_lut(q_rot, batch.n_blk24_pad, sex_lut, 255u);
+                EXPECT(!m.is_zero);
+                delta = m.delta;
+                lo_total = m.lo_total;
+                eta_lut = (preset == GolayLeechPreset::TwoGolay_100b) ? (5.0f * m.eta_lut_max)
+                                                                      : m.eta_lut_max;
+            }
+
+            std::vector<float> scores_simd(N, 0.0f);
+            std::vector<float> scores_scalar(N, 0.0f);
+            std::vector<std::int32_t> raw_simd(N, 0);
+            std::vector<std::int32_t> raw_scalar(N, 0);
+            score_golay_leech_batch(
+                batch, sex_lut, spk_lut, delta, lo_total,
+                static_cast<float>(-alpha_meta.meta.alpha_star), 0.0f,
+                scores_simd, raw_simd, false);
+            score_golay_leech_batch(
+                batch, sex_lut, spk_lut, delta, lo_total,
+                static_cast<float>(-alpha_meta.meta.alpha_star), 0.0f,
+                scores_scalar, raw_scalar, true);
+
+            // Bit-exact integer & float parity between AVX-512+GFNI+VBMI and portable scalar!
+            for (std::size_t i = 0; i < N; ++i) {
+                EXPECT(raw_simd[i] == raw_scalar[i]);
+                EXPECT(scores_simd[i] == scores_scalar[i]);
+                EXPECT(batch.alignment_c[i] > 0.3f && batch.alignment_c[i] <= 1.0f);
+            }
+
+            // Check exact mean alignment expectations on D >= 768
+            if (D >= 768u) {
+                double mean_c = 0.0;
+                for (std::size_t i = 0; i < N; ++i) mean_c += batch.alignment_c[i];
+                mean_c /= static_cast<double>(N);
+                if (preset == GolayLeechPreset::GolayG8_033b) EXPECT(mean_c > 0.52);
+                if (preset == GolayLeechPreset::GolayG24_050b) EXPECT(mean_c > 0.64);
+                if (preset == GolayLeechPreset::LeechShape3_075b) EXPECT(mean_c > 0.73);
+                if (preset == GolayLeechPreset::TwoGolay_100b) EXPECT(mean_c > 0.80);
+            }
+
+            // Check Progressive Stage-2 exact parity against full TwoGolay_100b!
+            if (preset == GolayLeechPreset::ProgressiveTwoGolay) {
+                const auto full_2g = encode_golay_leech_batch(
+                    vecs, N, mu, rot, GolayLeechPreset::TwoGolay_100b, false);
+                std::vector<float> full_scores(N, 0.0f);
+                std::vector<std::int32_t> full_raw(N, 0);
+                score_golay_leech_batch(
+                    full_2g, sex_lut, {}, delta, lo_total,
+                    static_cast<float>(-alpha_meta.meta.alpha_star), 0.0f,
+                    full_scores, full_raw, false);
+
+                const std::size_t row_bytes = (batch.n_blk24_pad / 2u) * 3u;
+                for (std::size_t i = 0; i < N; ++i) {
+                    const std::int32_t raw_a2 = score_g24_row_raw(
+                        batch.codes_row_m2.data() + i * row_bytes,
+                        sex_lut.data(), batch.n_blk24_pad);
+                    EXPECT(3 * raw_simd[i] + 2 * raw_a2 == full_raw[i]);
+                    const double s2 = score_progressive_2xgolay_stage2_candidate(
+                        batch, i, raw_simd[i], sex_lut, delta, lo_total, alpha_meta.meta.alpha_star);
+                    EXPECT(std::abs(s2 - static_cast<double>(full_scores[i])) < 1e-4);
+                }
+            }
+
+            // Deterministic Corollary-1 LUT quantization bound check on every vector:
+            // verify row scorer matches striped raw integer AND exact inner product error <= eta_lut!
+            if (preset == GolayLeechPreset::GolayG8_033b) {
+                std::vector<std::uint8_t> row_buf(batch.n_blk24_pad);
+                for (std::size_t i = 0; i < std::min<std::size_t>(N, 20u); ++i) {
+                    const std::size_t grp = i >> 6;
+                    const std::size_t lane = i & 63u;
+                    for (std::size_t b = 0; b < batch.n_blk24_pad; ++b) {
+                        row_buf[b] = batch.codes_stripe[(grp * batch.n_blk24_pad + b) * 64u + lane];
+                    }
+                    EXPECT(score_g8_row_raw(row_buf.data(), sex_lut.data(), batch.n_blk24_pad) == raw_simd[i]);
+                    // Exact dot check against Corollary-1 eta_lut
+                    double ex = 0.0;
+                    for (std::size_t b = 0; b < batch.n_blk24; ++b) {
+                        const std::uint32_t cw = tb.g8_bits[row_buf[b]];
+                        for (std::size_t j = 0; j < 24u; ++j) {
+                            const std::size_t idx = 24u * b + j;
+                            if (idx < q_rot.size()) {
+                                ex += ((cw >> j) & 1u ? -1.0 : 1.0) * static_cast<double>(q_rot[idx]);
+                            }
+                        }
+                    }
+                    const double approx = static_cast<double>(lo_total) +
+                                          static_cast<double>(delta) * static_cast<double>(raw_simd[i]);
+                    EXPECT(std::abs(ex - approx) <= static_cast<double>(eta_lut) + 1e-5);
+                }
+            }
+        }
+    }
+}
+
 } // namespace
 
 int main() {
     std::cout << "Running Cone-RaBitQ C++20 unit tests (backend="
-              << cone_rabitq::active_simd_backend() << ")\n";
+              << cone_rabitq::active_simd_backend()
+              << ", golay=" << cone_rabitq::active_golay_simd_backend() << ")\n";
     test_spherical_wilson();
     test_cone_axis_all_metrics();
     test_rotators_orthogonality();
     test_quantizers_and_extended_b();
     test_fastscan_simd_bit_exact_and_u16_overflow_safety();
     test_spherescan_all_presets_and_overflow_safety();
+    test_golay_leech_all_presets_bit_exact_and_progressive();
     if (g_failures > 0) {
         std::cerr << g_failures << " assertion(s) failed.\n";
         return 1;

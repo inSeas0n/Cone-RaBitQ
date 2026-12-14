@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use Cone-RaBitQ or SphereScan in your research or software, please cite it as below."
-title: "Cone-RaBitQ v2.0.0: Cone-Axis alpha* Projection, Exact Spherical-Wilson Error Bounds, SphereScan Antipodal Codebooks, and Asymmetric Order-Lattice Certificates"
+message: "If you use Cone-RaBitQ, SphereScan, or GFNI-Golay/Leech codecs in your research or software, please cite it as below."
+title: "Cone-RaBitQ v3.0.0: Cone-Axis alpha* Projection, Exact Spherical-Wilson Bounds, Algebraic 24D GFNI-Golay/Leech & Progressive 2xGolay Codecs, and 61 Lean 4.36.0 Proofs"
 type: software
 authors:
   - family-names: "Endres"
@@ -8,16 +8,16 @@ authors:
     email: "jdendres93@gmail.com"
     website: "https://jordanendres.com"
     orcid: "https://orcid.org/0009-0007-1081-324X"
-version: "2.0.0"
-date-released: "2026-12-09"
-doi: "10.5281/zenodo.25025078"
+version: "3.0.0"
+date-released: "2026-12-14"
+doi: "10.5281/zenodo.24975817"
 identifiers:
-  - type: doi
-    value: "10.5281/zenodo.25025078"
-    description: "Zenodo archival DOI for v2.0.0"
   - type: doi
     value: "10.5281/zenodo.24975817"
     description: "Zenodo concept DOI representing all versions (latest release)"
+  - type: doi
+    value: "10.5281/zenodo.25025078"
+    description: "Zenodo archival DOI for v2.0.0"
   - type: doi
     value: "10.5281/zenodo.24975818"
     description: "Zenodo archival DOI for v1.0.0"
@@ -29,6 +29,10 @@ keywords:
   - quantization
   - rabitq
   - spherescan
+  - golay-code
+  - leech-lattice
+  - gfni
+  - cuda
   - approximate-nearest-neighbors
   - simd
   - avx512

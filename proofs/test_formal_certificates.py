@@ -32,6 +32,8 @@ LEAN_PROOF = PROOFS_DIR / "lean" / "ConeRaBitQProof.lean"
 LEAN_NEG = PROOFS_DIR / "lean" / "ConeRaBitQNeg.lean"
 LEAN_ASYM_PROOF = PROOFS_DIR / "lean" / "AsymmetricLatticeProof.lean"
 LEAN_ASYM_NEG = PROOFS_DIR / "lean" / "AsymmetricLatticeNeg.lean"
+LEAN_GOLAY_PROOF = PROOFS_DIR / "lean" / "GolayLeechConeProof.lean"
+LEAN_GOLAY_NEG = PROOFS_DIR / "lean" / "GolayLeechConeNeg.lean"
 
 STANDARD_LEAN_AXIOMS = frozenset({"propext", "Classical.choice", "Quot.sound"})
 PLANE1_TAU_Z = 0.98159883
@@ -713,3 +715,114 @@ def test_z3_sympy_asymmetric_lattice_and_siftmax_bridges() -> None:
     m_bits, s_d, h_opt = 512.0, 48.0, 7
     p1 = (1.0 - math.exp(-h_opt * s_d / m_bits)) ** h_opt
     assert p1 < 0.006
+
+
+# ---------------------------------------------------------------------------
+# Pillar 5 (v3.0.0): Algebraic GFNI-Golay/Leech & Progressive 2xGolay Proofs
+# ---------------------------------------------------------------------------
+
+
+def test_lean4_golay_leech_cone_proofs_and_negative_gate() -> None:
+    lean_exe = _find_lean_exe()
+    if lean_exe is None:
+        pytest.skip("lean executable not installed on this host")
+
+    pos_proc = subprocess.run(
+        [lean_exe, str(LEAN_GOLAY_PROOF)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert pos_proc.returncode == 0, (
+        f"GolayLeechConeProof.lean failed (rc={pos_proc.returncode}):\n"
+        f"{pos_proc.stdout}\n{pos_proc.stderr}"
+    )
+
+    axiom_lines = [
+        line.strip()
+        for line in pos_proc.stdout.splitlines()
+        if "depends on axioms:" in line or "does not depend on any axioms" in line
+    ]
+    assert len(axiom_lines) >= 15, (
+        f"Expected >= 15 #print axioms entries, found {len(axiom_lines)}:\n{pos_proc.stdout}"
+    )
+    for line in axiom_lines:
+        assert "sorryAx" not in line, f"Forbidden sorryAx detected: {line}"
+        assert "ofReduceBool" not in line, f"Forbidden native_decide axiom detected: {line}"
+        if "depends on axioms:" in line:
+            match = re.search(r"\[(.*)\]", line)
+            if match:
+                used = {tok.strip() for tok in match.group(1).split(",") if tok.strip()}
+                assert used <= STANDARD_LEAN_AXIOMS, f"Unexpected axioms {used} in {line}"
+
+    neg_proc = subprocess.run(
+        [lean_exe, str(LEAN_GOLAY_NEG)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert neg_proc.returncode != 0, (
+        "GolayLeechConeNeg.lean unexpectedly succeeded — negative soundness gate is broken!"
+    )
+
+
+def test_z3_golay_leech_and_progressive_real_identities() -> None:
+    # 1. Shared-LUT 2xGolay real error composition <= 5*eta + sat sharpness witness at +5*eta.
+    a1, a1h, a2, a2h, eta = z3.Reals("a1 a1h a2 a2h eta")
+    _prove_z3_unsat(
+        [
+            eta >= 0,
+            a1h - a1 >= -eta,
+            a1h - a1 <= eta,
+            a2h - a2 >= -eta,
+            a2h - a2 <= eta,
+            z3.Or(
+                (3 * a1h + 2 * a2h) - (3 * a1 + 2 * a2) > 5 * eta,
+                (3 * a1 + 2 * a2) - (3 * a1h + 2 * a2h) > 5 * eta,
+            ),
+        ]
+    )
+    _check_z3_sat(
+        [
+            eta == z3.Q(1, 100),
+            a1h - a1 == eta,
+            a2h - a2 == eta,
+            (3 * a1h + 2 * a2h) - (3 * a1 + 2 * a2) == 5 * eta,
+        ]
+    )
+
+    # 2. Strict Spherical-Wilson half-width dominance for Stage 2 (c12 > c1 > 0 => w12 < w1).
+    c1, c12, u_d, w1, w12 = z3.Reals("c1 c12 u_d w1 w12")
+    _prove_z3_unsat(
+        [
+            c1 > 0,
+            c1 < c12,
+            c12 <= 1,
+            u_d > 0,
+            w1 >= 0,
+            w12 >= 0,
+            w1 * w1 * c1 * c1 == (1 - c1 * c1) * u_d * u_d,
+            w12 * w12 * c12 * c12 == (1 - c12 * c12) * u_d * u_d,
+            w12 >= w1,
+        ]
+    )
+
+    # 3. Exact 2xGolay 5-value norm lattice positivity & closed-form 600 - 24*d identity over R.
+    d = z3.Real("d")
+    norm_sq = 9 * 24 + 4 * 24 + 12 * (24 - 2 * d)
+    _prove_z3_unsat(
+        [
+            z3.Or(d == 0, d == 8, d == 12, d == 16, d == 24),
+            z3.Or(norm_sq != 600 - 24 * d, norm_sq < 24, norm_sq > 600),
+        ]
+    )
+
+    # 4. SymPy analytic check: optimal alignment variance drop from 0.6625 -> 0.8263
+    #    shrinks residual orthogonal variance (1 - c^2)/c^2 by > 59%!
+    c_s1, c_s2 = sp.Rational(6625, 10000), sp.Rational(8263, 10000)
+    tan2_s1 = (1 - c_s1**2) / c_s1**2
+    tan2_s2 = (1 - c_s2**2) / c_s2**2
+    reduction = 1.0 - float(tan2_s2 / tan2_s1)
+    assert reduction > 0.63  # ~63.6% variance reduction from Stage-1 G24 to Stage-2 2xGolay!

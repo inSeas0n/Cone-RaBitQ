@@ -57,7 +57,9 @@ jobs:
         run: |
           lean proofs/lean/ConeRaBitQProof.lean
           lean proofs/lean/AsymmetricLatticeProof.lean
+          lean proofs/lean/GolayLeechConeProof.lean
           ! lean proofs/lean/ConeRaBitQNeg.lean
           ! lean proofs/lean/AsymmetricLatticeNeg.lean
+          ! lean proofs/lean/GolayLeechConeNeg.lean
       - name: Run Python, Lean 4, Z3/SymPy, and 3-Way Parity test suite
         run: uv run pytest proofs/ tests/ -q
