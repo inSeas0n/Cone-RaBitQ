@@ -11,7 +11,7 @@
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llrrrrrrrrr@{}}
 \toprule
-Dataset ($N \times D$, Metric) & \texttt{np} & $\delta$ & Lin.\ RR & \textbf{CR RR} & $\Delta$RR & Lin.\ QPS & \textbf{CR QPS} & $\Delta$QPS & R@10 & Emp.\ Viol. \\
+\jdheadrow \textsf{\textbf{Dataset ($N \times D$, Metric)}} & \textsf{\textbf{\texttt{np}}} & \textsf{\textbf{$\delta$}} & \textsf{\textbf{Lin.\ RR}} & \textsf{\textbf{CR RR}} & \textsf{\textbf{$\Delta$RR}} & \textsf{\textbf{Lin.\ QPS}} & \textsf{\textbf{CR QPS}} & \textsf{\textbf{$\Delta$QPS}} & \textsf{\textbf{R@10}} & \textsf{\textbf{Emp.\ Viol.}} \\
 \midrule
 Text2Image ($200\text{K}\!\times\!200$, Cos) & 16 & $10^{-2}$ & 654.3 & \textbf{568.9} & \textbf{-13.0\%} & 11,651 & 12,076 & +3.6\% & 90.00\% & 0.01018 \\
  &  & $10^{-3}$ & 1082.3 & \textbf{923.9} & \textbf{-14.6\%} & 9,513 & 9,942 & +4.5\% & 90.12\% & 0.00100 \\
@@ -43,12 +43,11 @@ GIST-1M ($1\text{M}\!\times\!960$, $L_2$) & 64 & $10^{-2}$ & 238.3 & \textbf{223
 \centering
 \caption{Head-to-head comparison against Meta \texttt{Faiss 1.16.1} \texttt{IndexIVFRaBitQFastScan} + \texttt{IndexRefineFlat} sharing 100\% identical coarse centroids, inverted lists, and full query sets ($K{=}10$).}
 \label{tab:faiss-comparison}
-\setlength{\tabcolsep}{3.0pt}
-\scriptsize
-\resizebox{\columnwidth}{!}{%
+\setlength{\tabcolsep}{7.5pt}
+\footnotesize
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
-Dataset (\texttt{np}) & Faiss ($k_f$) & F.\ R@10 & \textbf{CR RR} & \textbf{CR R@10} & Factor \\
+\jdheadrow \textsf{\textbf{Dataset (\texttt{np})}} & \textsf{\textbf{Faiss ($k_f$)}} & \textsf{\textbf{F.\ R@10}} & \textsf{\textbf{CR RR}} & \textsf{\textbf{CR R@10}} & \textsf{\textbf{Factor}} \\
 \midrule
 GIST-1M (32) & 640 (64) & 90.98\% & \textbf{118.0} & \textbf{91.38\%} & \textbf{5.43$\times$} \\
 GIST-1M (64) & 640 (64) & 96.74\% & \textbf{126.4} & \textbf{97.37\%} & \textbf{5.06$\times$} \\
@@ -58,7 +57,6 @@ Text2Image (32) & 640 (64) & 92.82\% & \textbf{650.2} & \textbf{94.66\%} & \text
 OpenAI-1536 (32) & 80 (8) & 95.22\% & \textbf{61.3} & \textbf{95.22\%} & \textbf{1.31$\times$} \\
 \bottomrule
 \end{tabular}
-}
 \end{table}
 }
 
@@ -72,7 +70,7 @@ OpenAI-1536 (32) & 80 (8) & 95.22\% & \textbf{61.3} & \textbf{95.22\%} & \textbf
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-Domain Cone ($n_{\mathrm{db}}$) & $\|\mu_k\|$ & $\alpha^*$ vs.\ $\alpha{=}0$ MSE & 1b Lin.\ ($K{=}10$) & \textbf{1b Wil.} & $\Delta$1b & \textbf{1+1 P1 Wil.} & $K{=}200$ P1 Wil.\ ($\Delta$) \\
+\jdheadrow \textsf{\textbf{Domain Cone ($n_{\mathrm{db}}$)}} & \textsf{\textbf{$\|\mu_k\|$}} & \textsf{\textbf{$\alpha^*$ vs.\ $\alpha{=}0$ MSE}} & \textsf{\textbf{1b Lin.\ ($K{=}10$)}} & \textsf{\textbf{1b Wil.}} & \textsf{\textbf{$\Delta$1b}} & \textsf{\textbf{1+1 P1 Wil.}} & \textsf{\textbf{$K{=}200$ P1 Wil.\ ($\Delta$)}} \\
 \midrule
 Cone-A (ML/AI Papers) (7,940) & 0.803 & \textbf{2.85$\times$} & 43.6 & \textbf{35.5} & \textbf{-18.6\%} & \textbf{18.1} & 359.8 (-2.2\%) \\
 Cone-B (Agent Tooling) (7,940) & 0.809 & \textbf{3.00$\times$} & 54.5 & \textbf{47.0} & \textbf{-13.7\%} & \textbf{20.2} & 410.3 (-1.5\%) \\
@@ -91,18 +89,16 @@ Cone-F (Physics/Ctrl) (3,157) & 0.794 & \textbf{2.67$\times$} & 40.6 & \textbf{3
 \centering
 \caption{Haar vs.\ structured fast transform empirical tail coverage at $D{=}768$ ($131{,}072$ vector--query pairs per row, $\|\mu\|{=}0.800$). Both \texttt{PaddedFht} and zero-padding \texttt{Wht3Mix3} track nominal Haar $\delta$ within sampling variance.}
 \label{tab:haar-calibration}
-\setlength{\tabcolsep}{3.8pt}
+\setlength{\tabcolsep}{8.0pt}
 \footnotesize
-\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
-Rotator ($D_{\mathrm{eff}}$) & $\delta=10^{-2}$ & $\delta=10^{-3}$ & $\delta=10^{-4}$ & Width Ratio \\
+\jdheadrow \textsf{\textbf{Rotator ($D_{\mathrm{eff}}$)}} & \textsf{\textbf{$\delta=10^{-2}$}} & \textsf{\textbf{$\delta=10^{-3}$}} & \textsf{\textbf{$\delta=10^{-4}$}} & \textsf{\textbf{Width Ratio}} \\
 \midrule
 \texttt{Haar} (768) & 0.01006 & 0.00097 & 0.000076 & 0.9939 \\
 \texttt{PaddedFht} (1024) & 0.01025 & 0.00100 & 0.000076 & 0.9953 \\
 \texttt{Wht3Mix3} (768) & 0.01012 & 0.00099 & 0.000107 & 0.9939 \\
 \bottomrule
 \end{tabular}
-}
 \end{table}
 }

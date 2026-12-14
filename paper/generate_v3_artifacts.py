@@ -70,8 +70,8 @@ def generate_latex_tables() -> None:
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{@{}lc|rrr|rrr|rrr|rr@{}}",
         r"\toprule",
-        r" &  & \multicolumn{3}{c|}{\textbf{GIST-1M} ($1\text{M}{\times}960\text{d}$, $L_2$, np=64/128)} & \multicolumn{3}{c|}{\textbf{OpenAI-1536d} ($100\text{K}{\times}1536\text{d}$, np=16/64)} & \multicolumn{3}{c|}{\textbf{T2I-200K} ($200\text{K}{\times}200\text{d}$, np=16/64)} & \multicolumn{2}{c}{\textbf{Code RAM \& Audit}} \\",
-        r"Method & bpd & QPS$_{64}$ & QPS$_{128}$ & Rer$_{128}$ & QPS$_{16}$ & QPS$_{64}$ & Rer$_{64}$ & QPS$_{16}$ & QPS$_{64}$ & Rer$_{64}$ & GIST S1/Tot & max LBv \\",
+        r"\jdheadrow  &  & \multicolumn{3}{c|}{\textsf{\textbf{GIST-1M}} ($1\text{M}{\times}960\text{d}$, $L_2$, np=64/128)} & \multicolumn{3}{c|}{\textsf{\textbf{OpenAI-1536d}} ($100\text{K}{\times}1536\text{d}$, np=16/64)} & \multicolumn{3}{c|}{\textsf{\textbf{T2I-200K}} ($200\text{K}{\times}200\text{d}$, np=16/64)} & \multicolumn{2}{c}{\textsf{\textbf{Code RAM \& Audit}}} \\",
+        r"\jdheadrow \textsf{\textbf{Method}} & \textsf{\textbf{bpd}} & \textsf{\textbf{QPS$_{64}$}} & \textsf{\textbf{QPS$_{128}$}} & \textsf{\textbf{Rer$_{128}$}} & \textsf{\textbf{QPS$_{16}$}} & \textsf{\textbf{QPS$_{64}$}} & \textsf{\textbf{Rer$_{64}$}} & \textsf{\textbf{QPS$_{16}$}} & \textsf{\textbf{QPS$_{64}$}} & \textsf{\textbf{Rer$_{64}$}} & \textsf{\textbf{GIST S1/Tot}} & \textsf{\textbf{max LBv}} \\",
         r"\midrule",
     ]
 
@@ -135,13 +135,12 @@ def generate_latex_tables() -> None:
         r"\centering",
         r"\caption{Quiescent RTX~4070~Ti~SUPER (\texttt{sm\_89}, zero-SDK NVRTC 13.0 \texttt{lop3.b32}) Cold-L2 ($128$\,MiB flush) full-scan throughput on real encoded embeddings (median of 25 runs).}",
         r"\label{tab:v3-golay-cuda}",
-        r"\setlength{\tabcolsep}{3.0pt}",
+        r"\setlength{\tabcolsep}{7.5pt}",
         r"\footnotesize",
-        r"\resizebox{\columnwidth}{!}{%",
         r"\begin{tabular}{@{}l|rr|rr|rr@{}}",
         r"\toprule",
-        r" & \multicolumn{2}{c|}{\textbf{GIST-1M}} & \multicolumn{2}{c|}{\textbf{OpenAI-1536d}} & \multicolumn{2}{c}{\textbf{T2I-200K}} \\",
-        r"CUDA \texttt{sm\_89} Kernel & ms & Bv/s & ms & Bv/s & ms & Bv/s \\",
+        r"\jdheadrow  & \multicolumn{2}{c|}{\textsf{\textbf{GIST-1M}}} & \multicolumn{2}{c|}{\textsf{\textbf{OpenAI-1536d}}} & \multicolumn{2}{c}{\textsf{\textbf{T2I-200K}}} \\",
+        r"\jdheadrow \textsf{\textbf{CUDA \texttt{sm\_89} Kernel}} & \textsf{\textbf{ms}} & \textsf{\textbf{Bv/s}} & \textsf{\textbf{ms}} & \textsf{\textbf{Bv/s}} & \textsf{\textbf{ms}} & \textsf{\textbf{Bv/s}} \\",
         r"\midrule",
     ])
 
@@ -173,7 +172,6 @@ def generate_latex_tables() -> None:
     lines.extend([
         r"\bottomrule",
         r"\end{tabular}",
-        r"}",
         r"\end{table}%",
         r"}",
         "",

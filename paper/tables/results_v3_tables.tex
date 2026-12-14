@@ -9,8 +9,8 @@
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lc|rrr|rrr|rrr|rr@{}}
 \toprule
- &  & \multicolumn{3}{c|}{\textbf{GIST-1M} ($1\text{M}{\times}960\text{d}$, $L_2$, np=64/128)} & \multicolumn{3}{c|}{\textbf{OpenAI-1536d} ($100\text{K}{\times}1536\text{d}$, np=16/64)} & \multicolumn{3}{c|}{\textbf{T2I-200K} ($200\text{K}{\times}200\text{d}$, np=16/64)} & \multicolumn{2}{c}{\textbf{Code RAM \& Audit}} \\
-Method & bpd & QPS$_{64}$ & QPS$_{128}$ & Rer$_{128}$ & QPS$_{16}$ & QPS$_{64}$ & Rer$_{64}$ & QPS$_{16}$ & QPS$_{64}$ & Rer$_{64}$ & GIST S1/Tot & max LBv \\
+\jdheadrow &  & \multicolumn{3}{c|}{\textsf{\textbf{GIST-1M}} ($1\text{M}{\times}960\text{d}$, $L_2$, np=64/128)} & \multicolumn{3}{c|}{\textsf{\textbf{OpenAI-1536d}} ($100\text{K}{\times}1536\text{d}$, np=16/64)} & \multicolumn{3}{c|}{\textsf{\textbf{T2I-200K}} ($200\text{K}{\times}200\text{d}$, np=16/64)} & \multicolumn{2}{c}{\textsf{\textbf{Code RAM \& Audit}}} \\
+\jdheadrow \textsf{\textbf{Method}} & \textsf{bpd} & \textsf{QPS$_{64}$} & \textsf{QPS$_{128}$} & \textsf{Rer$_{128}$} & \textsf{QPS$_{16}$} & \textsf{QPS$_{64}$} & \textsf{Rer$_{64}$} & \textsf{QPS$_{16}$} & \textsf{QPS$_{64}$} & \textsf{Rer$_{64}$} & \textsf{GIST S1/Tot} & \textsf{max LBv} \\
 \midrule
 \texttt{Cone-RaBitQ-1b} & 1.00 & 1,109 & 783 & 1,775.3 & 9,559 & 5,319 & 238.1 & 9,009 & 4,170 & 3,050.6 & 116.4\,MiB & 0.0001 \\
 \texttt{SphereScan-8D-Lloyd} & 1.00 & 1,804 & 1,046 & 531.9 & \textbf{12,371} & 7,002 & 148.0 & \textbf{12,461} & \textbf{6,233} & \textbf{1,779.2} & 118.5\,MiB & 0.0005 \\
@@ -32,13 +32,12 @@ Method & bpd & QPS$_{64}$ & QPS$_{128}$ & Rer$_{128}$ & QPS$_{16}$ & QPS$_{64}$ 
 \centering
 \caption{Quiescent RTX~4070~Ti~SUPER (\texttt{sm\_89}, zero-SDK NVRTC 13.0 \texttt{lop3.b32}) Cold-L2 ($128$\,MiB flush) full-scan throughput on real encoded embeddings (median of 25 runs).}
 \label{tab:v3-golay-cuda}
-\setlength{\tabcolsep}{3.0pt}
+\setlength{\tabcolsep}{7pt}
 \footnotesize
-\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}l|rr|rr|rr@{}}
 \toprule
- & \multicolumn{2}{c|}{\textbf{GIST-1M}} & \multicolumn{2}{c|}{\textbf{OpenAI-1536d}} & \multicolumn{2}{c}{\textbf{T2I-200K}} \\
-CUDA \texttt{sm\_89} Kernel & ms & Bv/s & ms & Bv/s & ms & Bv/s \\
+\jdheadrow & \multicolumn{2}{c|}{\textsf{\textbf{GIST-1M}} ($1\text{M}{\times}960\text{d}$)} & \multicolumn{2}{c|}{\textsf{\textbf{OpenAI-1536d}} ($100\text{K}{\times}1536\text{d}$)} & \multicolumn{2}{c}{\textsf{\textbf{T2I-200K}} ($200\text{K}{\times}200\text{d}$)} \\
+\jdheadrow \textsf{\textbf{CUDA \texttt{sm\_89} Kernel}} & \textsf{ms} & \textsf{Bv/s} & \textsf{ms} & \textsf{Bv/s} & \textsf{ms} & \textsf{Bv/s} \\
 \midrule
 \texttt{FP16-Dense} & 6.796 & 0.15 & 0.532 & 0.19 & 0.156 & 1.28 \\
 \texttt{Cone-RaBitQ-1.0b} & 0.242 & 4.14 & 0.059 & 1.68 & 0.020 & 9.77 \\
@@ -50,6 +49,5 @@ CUDA \texttt{sm\_89} Kernel & ms & Bv/s & ms & Bv/s & ms & Bv/s \\
 \texttt{Prog-2xGolay (2\%)} & 0.201 & 4.98 & 0.060 & 1.66 & 0.037 & 5.43 \\
 \bottomrule
 \end{tabular}
-}
 \end{table}%
 }
