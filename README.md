@@ -101,6 +101,8 @@ See [CITATION.cff](CITATION.cff) for citation metadata.
 
 This work made use of **Gemini 4 Neon xHigh** AI assistance for C++20/CUDA/Python/WASM implementation drafting, Lean 4 and Z3 formal proof scripting, benchmark harness automation, and technical report editing. All mathematical statements, formal kernel checks, experimental protocols, and reported empirical results were independently verified by the author.
 
+**Affiliation Disclaimer:** This work is independent research by Jordan D. Endres and is not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, or Alphabet Inc. Any references to Gemini or Google products denote third-party tools used or evaluated; all trademarks belong to their respective owners.
+
 ## Licensing
 
 - **Software & Source Code** (`include/`, `cuda/`, `python/`, `js/`, `adapters/`, `bench/`, `tests/`): **MIT License** — see [LICENSE](LICENSE).
