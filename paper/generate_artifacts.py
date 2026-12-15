@@ -488,10 +488,11 @@ def generate_latex_tables(
     lines.append(r"\centering")
     lines.append(
         r"\caption{Native C++20 AVX-512 ablation on upstream \texttt{VectorDB-NTU/RaBitQ-Library} "
-        r"(single-threaded, shared IVF clusters, $K{=}10$). Upstream's uncalibrated \texttt{kConstEpsilon=1.9} "
-        r"incurs $2.77\%$--$2.82\%$ lower-bound violations; \textsc{Cone-RaBitQ} combines shared-query factored "
-        r"$\alpha^*$ with the Theorem~1 Lazy Linear$\to$Wilson pre-filter to simultaneously reduce exact reranks "
-        r"and improve throughput at exact calibrated $\delta$.}"
+        r"(single-threaded, shared IVF clusters, $K{=}10$). Upstream's fixed-confidence \texttt{kConstEpsilon=1.9} "
+        r"($\approx\!2.87\%$ one-sided tail) yields $2.77\%$--$2.82\%$ distribution-independent lower-bound violations; "
+        r"at stricter configurable targets $\delta \in \{10^{-2},10^{-3},10^{-4}\}$, \textsc{Cone-RaBitQ} combines "
+        r"shared-query factored $\alpha^*$ with the Theorem~1 Lazy Linear$\to$Wilson pre-filter to simultaneously "
+        r"reduce exact reranks and improve throughput relative to matched-$\delta$ linear RaBitQ.}"
     )
     lines.append(r"\label{tab:rabitqlib-ablation}")
     lines.append(r"\setlength{\tabcolsep}{4.0pt}")

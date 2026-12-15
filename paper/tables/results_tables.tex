@@ -4,7 +4,7 @@
 \newcommand{\tabRabitqLibAblation}{%
 \begin{table*}[t]
 \centering
-\caption{Native C++20 AVX-512 ablation on upstream \texttt{VectorDB-NTU/RaBitQ-Library} (single-threaded, shared IVF clusters, $K{=}10$). Upstream's uncalibrated \texttt{kConstEpsilon=1.9} incurs $2.77\%$--$2.82\%$ lower-bound violations; \textsc{Cone-RaBitQ} combines shared-query factored $\alpha^*$ with the Theorem~1 Lazy Linear$\to$Wilson pre-filter to simultaneously reduce exact reranks and improve throughput at exact calibrated $\delta$.}
+\caption{Native C++20 AVX-512 ablation on upstream \texttt{VectorDB-NTU/RaBitQ-Library} (single-threaded, shared IVF clusters, $K{=}10$). Upstream's fixed-confidence \texttt{kConstEpsilon=1.9} ($\approx\!2.87\%$ one-sided tail) yields $2.77\%$--$2.82\%$ distribution-independent lower-bound violations; at stricter configurable targets $\delta \in \{10^{-2},10^{-3},10^{-4}\}$, \textsc{Cone-RaBitQ} combines shared-query factored $\alpha^*$ with the Theorem~1 Lazy Linear$\to$Wilson pre-filter to simultaneously reduce exact reranks and improve throughput relative to matched-$\delta$ linear RaBitQ.}
 \label{tab:rabitqlib-ablation}
 \setlength{\tabcolsep}{4.0pt}
 \footnotesize
