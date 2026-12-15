@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="1200" height="240" role="img" aria-labelledby="cr-hero-dark-t cr-hero-dark-d">
-  <title id="cr-hero-dark-t">Cone-RaBitQ v3.0.0</title>
-  <desc id="cr-hero-dark-d">Cone-Axis α* · Spherical–Wilson · 24D GFNI-Golay/Leech &amp; Progressive 2xGolay · SphereScan</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 418" width="900" height="418" role="img" aria-labelledby="cr-hero-dark-t cr-hero-dark-d">
+  <title id="cr-hero-dark-t">Cone-RaBitQ · GFNI-Golay/Leech</title>
+  <desc id="cr-hero-dark-d">Cone-Axis α* · Spherical–Wilson · 24D Golay/Leech &amp; Progressive 2xGolay · SphereScan</desc>
   <defs>
     <linearGradient id="cr-hero-dark-crown" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#4C96FF"/>
@@ -12,7 +12,7 @@
       <stop offset="100%" stop-color="#79C7FF"/>
     </linearGradient>
     <clipPath id="cr-hero-dark-card-clip">
-      <rect x="8" y="8" width="1184" height="224" rx="18"/>
+      <rect x="8" y="8" width="884" height="402" rx="20"/>
     </clipPath>
     <radialGradient id="cr-hero-dark-glow" cx="50%" cy="0%" r="72%">
       <stop offset="0%" stop-color="#4C96FF" stop-opacity="0.16"/>
@@ -20,216 +20,151 @@
       <stop offset="100%" stop-color="#4C96FF" stop-opacity="0"/>
     </radialGradient>
     <clipPath id="cr-hero-dark-emb-disc">
-      <circle cx="512" cy="512" r="498"/>
+      <circle cx="512" cy="512" r="510"/>
     </clipPath>
-    <radialGradient id="cr-hero-dark-emb-je-av-bg" cx="50%" cy="50%" r="51%">
-      <stop offset="0%" stop-color="#142444"/>
-      <stop offset="56%" stop-color="#0D1629"/>
-      <stop offset="86%" stop-color="#132445"/>
-      <stop offset="96%" stop-color="#192F59"/>
-      <stop offset="100%" stop-color="#1E3868"/>
+    <radialGradient id="cr-hero-dark-emb-je-av-bg" cx="38%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#15263E"/>
+      <stop offset="58%" stop-color="#0B1424"/>
+      <stop offset="100%" stop-color="#060A12"/>
     </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-aura-b" cx="62%" cy="46%" r="46%">
-      <stop offset="0%" stop-color="#297CFF" stop-opacity="0.30"/>
-      <stop offset="56%" stop-color="#297CFF" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
+    <radialGradient id="cr-hero-dark-emb-je-av-sphere" cx="35%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#3085FF" stop-opacity="0.16"/>
+      <stop offset="56%" stop-color="#0F1C33" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#060A12" stop-opacity="0.44"/>
     </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-aura-g" cx="18%" cy="52%" r="32%">
-      <stop offset="0%" stop-color="#14B86B" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#14B86B" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-aura-r" cx="48%" cy="12%" r="26%">
-      <stop offset="0%" stop-color="#F33E3F" stop-opacity="0.15"/>
-      <stop offset="100%" stop-color="#F33E3F" stop-opacity="0"/>
-    </radialGradient>
-    <clipPath id="cr-hero-dark-emb-je-av-vaults">
-      <path d="M 134.4 766.7 C 80.4 716.2 59.4 640.5 47.8 567.3 C 36.3 494.2 43.3 417.6 68.4 347.0 C 93.6 276.5 136.9 212.3 192.9 162.5 C 248.9 112.8 317.3 77.6 389.4 60.9 C 461.6 44.2 539.6 35.3 606.7 66.5 C 616.5 71.0 614.4 80.9 603.6 81.1 C 532.0 82.8 464.3 77.9 399.6 98.5 C 334.9 119.0 275.7 154.0 226.9 199.8 C 178.2 245.7 140.0 302.3 115.8 364.6 C 91.5 427.0 81.3 495.1 86.5 562.7 C 91.7 630.4 121.6 691.3 146.8 758.3 C 150.6 768.4 142.3 774.1 134.4 766.7 Z"/>
-      <path d="M 964.1 567.5 C 972.9 631.6 944.6 693.3 914.4 750.0 C 884.1 806.6 841.0 857.0 788.8 895.8 C 736.7 934.7 675.7 961.8 612.0 974.6 C 548.3 987.3 482.0 985.7 419.6 970.2 C 357.2 954.8 292.5 934.5 250.7 885.1 C 243.8 876.9 249.2 869.2 259.3 872.8 C 318.4 894.0 369.1 923.2 427.3 932.1 C 485.5 940.9 544.8 938.4 601.3 925.2 C 657.9 912.0 711.6 888.0 759.3 854.9 C 806.9 821.7 848.5 779.3 880.9 730.1 C 913.2 680.9 925.4 623.7 949.2 565.7 C 953.3 555.7 962.6 556.8 964.1 567.5 Z"/>
-    </clipPath>
-    <linearGradient id="cr-hero-dark-emb-je-av-blue" x1="480" y1="540" x2="920" y2="900" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#297CFF"/>
-      <stop offset="55%" stop-color="#3187FC"/>
-      <stop offset="100%" stop-color="#4AA2FF"/>
+    <linearGradient id="cr-hero-dark-emb-je-av-cone-body" x1="512.0" y1="512.0" x2="709.7" y2="334.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1CD173" stop-opacity="0.44"/>
+      <stop offset="48%" stop-color="#3085FF" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#7472FE" stop-opacity="0.30"/>
     </linearGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-green" cx="92" cy="548" r="340" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#14B86B" stop-opacity="1"/>
-      <stop offset="56%" stop-color="#18B678" stop-opacity="0.98"/>
-      <stop offset="82%" stop-color="#1BAEA8" stop-opacity="0.62"/>
-      <stop offset="94%" stop-color="#1E9CEB" stop-opacity="0.20"/>
-      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-red" cx="548" cy="68" r="330" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F33E3F" stop-opacity="1"/>
-      <stop offset="54%" stop-color="#F24344" stop-opacity="0.99"/>
-      <stop offset="78%" stop-color="#EB4A5C" stop-opacity="0.72"/>
-      <stop offset="92%" stop-color="#7676F6" stop-opacity="0.24"/>
-      <stop offset="100%" stop-color="#3187FC" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-gold" cx="298" cy="146" r="196" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F29B06" stop-opacity="1"/>
-      <stop offset="48%" stop-color="#EF7E12" stop-opacity="0.96"/>
-      <stop offset="78%" stop-color="#F67618" stop-opacity="0.44"/>
-      <stop offset="100%" stop-color="#F47420" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-lime" cx="148" cy="316" r="208" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#68CE2A" stop-opacity="0.98"/>
-      <stop offset="56%" stop-color="#3AC04E" stop-opacity="0.68"/>
-      <stop offset="86%" stop-color="#1CB872" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#1CB872" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-boost" cx="730" cy="750" r="540" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#297CFF" stop-opacity="0.96"/>
-      <stop offset="56%" stop-color="#3187FC" stop-opacity="0.48"/>
-      <stop offset="100%" stop-color="#3187FC" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-sphere" cx="34%" cy="28%" r="74%">
-      <stop offset="0%" stop-color="#4A8EFF" stop-opacity="0.18"/>
-      <stop offset="56%" stop-color="#14223E" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#070C18" stop-opacity="0.54"/>
-    </radialGradient>
-    <linearGradient id="cr-hero-dark-emb-je-av-cone-body" x1="512.0" y1="512.0" x2="800.9" y2="242.6" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1FA8FF" stop-opacity="0.72"/>
-      <stop offset="38%" stop-color="#297CFF" stop-opacity="0.62"/>
-      <stop offset="76%" stop-color="#1F62EB" stop-opacity="0.52"/>
-      <stop offset="100%" stop-color="#184AC4" stop-opacity="0.44"/>
+    <linearGradient id="cr-hero-dark-emb-je-av-cap-fill" x1="611.5" y1="243.8" x2="789.1" y2="441.1" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6FE8B0" stop-opacity="0.42"/>
+      <stop offset="52%" stop-color="#4C96FF" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#A8A7FF" stop-opacity="0.28"/>
     </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-je-av-cone-sheen" x1="640.1" y1="189.8" x2="842.4" y2="406.7" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#84CEFF" stop-opacity="0.34"/>
-      <stop offset="30%" stop-color="#3894FF" stop-opacity="0.14"/>
-      <stop offset="68%" stop-color="#1852C8" stop-opacity="0.04"/>
-      <stop offset="100%" stop-color="#58B4FF" stop-opacity="0.22"/>
+    <linearGradient id="cr-hero-dark-emb-je-av-gen" x1="512.0" y1="512.0" x2="709.7" y2="334.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6FE8B0"/>
+      <stop offset="55%" stop-color="#79C7FF"/>
+      <stop offset="100%" stop-color="#A8A7FF"/>
     </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-je-av-cap-glass" x1="640.1" y1="189.8" x2="842.4" y2="406.7" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#86D4FF" stop-opacity="0.44"/>
-      <stop offset="46%" stop-color="#3C90FF" stop-opacity="0.32"/>
-      <stop offset="100%" stop-color="#1F64EA" stop-opacity="0.26"/>
+    <linearGradient id="cr-hero-dark-emb-je-av-cap-rim" x1="611.5" y1="243.8" x2="789.1" y2="441.1" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6FE8B0"/>
+      <stop offset="50%" stop-color="#79C7FF"/>
+      <stop offset="100%" stop-color="#A8A7FF"/>
     </linearGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-cap-glow" cx="38%" cy="32%" r="68%">
-      <stop offset="0%" stop-color="#C2EAFF" stop-opacity="0.34"/>
-      <stop offset="56%" stop-color="#489EFF" stop-opacity="0.10"/>
-      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="cr-hero-dark-emb-je-av-cap-rim" x1="702.0" y1="334.8" x2="800.9" y2="242.6" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#C8EEFF"/>
-      <stop offset="44%" stop-color="#8AD0FF"/>
-      <stop offset="100%" stop-color="#5AA6FF"/>
+    <linearGradient id="cr-hero-dark-emb-je-av-ray-back" x1="512.0" y1="512.0" x2="250.4" y2="747.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#79C7FF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#A8A7FF" stop-opacity="0.92"/>
     </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-je-av-gen" x1="512.0" y1="512.0" x2="751.5" y2="288.7" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#68F0C4"/>
-      <stop offset="32%" stop-color="#56BCFF"/>
-      <stop offset="100%" stop-color="#A8DEFF"/>
+    <linearGradient id="cr-hero-dark-emb-je-av-ray-fwd" x1="709.7" y1="334.0" x2="804.8" y2="248.4" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="45%" stop-color="#FFE074"/>
+      <stop offset="100%" stop-color="#FFD22E"/>
     </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-je-av-axis-back" x1="512.0" y1="512.0" x2="288.9" y2="720.0" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#8EC0F6" stop-opacity="0.58"/>
-      <stop offset="72%" stop-color="#5D88C4" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#486CA6" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-je-av-axis-inner" x1="512.0" y1="512.0" x2="751.5" y2="288.7" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
-      <stop offset="100%" stop-color="#BAE2FF" stop-opacity="0.78"/>
-    </linearGradient>
-    <linearGradient id="cr-hero-dark-emb-je-av-axis-fwd" x1="751.5" y1="288.7" x2="844.8" y2="201.7" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
-      <stop offset="68%" stop-color="#D4ECFF" stop-opacity="0.90"/>
-      <stop offset="92%" stop-color="#76BAFF" stop-opacity="0.48"/>
-      <stop offset="100%" stop-color="#4696FF" stop-opacity="0"/>
-    </linearGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-origin" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
-      <stop offset="36%" stop-color="#42EBB8" stop-opacity="0.92"/>
-      <stop offset="72%" stop-color="#297CFF" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cr-hero-dark-emb-je-av-pierce" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
-      <stop offset="48%" stop-color="#8CD4FF" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#297CFF" stop-opacity="0"/>
-    </radialGradient>
   </defs>
-  <rect x="8" y="8" width="1184" height="224" rx="18" fill="#141619" stroke="#2C313C" stroke-width="1.2"/>
+  <rect x="8" y="8" width="884" height="402" rx="20" fill="#141619" stroke="#2C313C" stroke-width="1.2"/>
   <g clip-path="url(#cr-hero-dark-card-clip)">
-    <rect x="8" y="8" width="1184" height="224" fill="url(#cr-hero-dark-glow)"/>
-    <rect x="8" y="8" width="1184" height="4" fill="url(#cr-hero-dark-crown)"/>
+    <rect x="8" y="8" width="884" height="402" fill="url(#cr-hero-dark-glow)"/>
+    <rect x="8" y="8" width="884" height="4" fill="url(#cr-hero-dark-crown)"/>
   </g>
-  <g transform="translate(36.0,54.0) scale(0.13281)">
+  <g transform="translate(38.0,46.0) scale(0.12891)">
     <g clip-path="url(#cr-hero-dark-emb-disc)">
-  <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-bg)"/>
-  <circle cx="512" cy="512" r="496" fill="url(#cr-hero-dark-emb-je-av-aura-b)"/>
-  <circle cx="512" cy="512" r="496" fill="url(#cr-hero-dark-emb-je-av-aura-g)"/>
-  <circle cx="512" cy="512" r="496" fill="url(#cr-hero-dark-emb-je-av-aura-r)"/>
-  <circle cx="512.0" cy="512.0" r="396.0" fill="url(#cr-hero-dark-emb-je-av-sphere)"/>
-  <circle cx="512.0" cy="512.0" r="396.0" fill="none" stroke="#7EA8E4" stroke-width="4.5" opacity="0.34"/>
-  <path d="M 116.0 512.0 A 396.0 103.0 0 0 1 908.0 512.0" fill="none" stroke="#6E94CC" stroke-width="4" opacity="0.22"/>
-  <path d="M 512.0 116.0 A 118.8 396.0 0 0 1 512.0 908.0" fill="none" stroke="#6E94CC" stroke-width="4" opacity="0.22" transform="rotate(-14 512 512)"/>
-  <path d="M 116.0 512.0 A 396.0 103.0 0 0 0 908.0 512.0" fill="none" stroke="#A8D0FF" stroke-width="5.5" opacity="0.40"/>
-  <path d="M 512.0 116.0 A 118.8 396.0 0 0 0 512.0 908.0" fill="none" stroke="#A8D0FF" stroke-width="5.5" opacity="0.38" transform="rotate(-14 512 512)"/>
-  <line x1="288.94" y1="720.01" x2="512.0" y2="512.0" stroke="url(#cr-hero-dark-emb-je-av-axis-back)" stroke-width="7.5" stroke-linecap="round"/>
-  <g clip-path="url(#cr-hero-dark-emb-je-av-vaults)">
-    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-blue)"/>
-    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-green)"/>
-    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-red)"/>
-    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-gold)"/>
-    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-lime)"/>
-    <rect width="1024" height="1024" fill="url(#cr-hero-dark-emb-je-av-boost)"/>
-  </g>
-  <path d="M 512.00 512.00 L 640.12 189.78 A 67.62 151.54 -43.00 1 1 842.37 406.67 Z" fill="url(#cr-hero-dark-emb-je-av-cone-body)"/>
-  <path d="M 512.00 512.00 L 640.12 189.78 A 67.62 151.54 -43.00 0 0 842.37 406.67 Z" fill="url(#cr-hero-dark-emb-je-av-cone-sheen)"/>
-  <line x1="512.0" y1="512.0" x2="751.46" y2="288.70" stroke="url(#cr-hero-dark-emb-je-av-axis-inner)" stroke-width="6.5" stroke-linecap="round"/>
-  <ellipse cx="751.46" cy="288.70" rx="67.62" ry="151.54" transform="rotate(-43.00 751.46 288.70)" fill="url(#cr-hero-dark-emb-je-av-cap-glass)"/>
-  <ellipse cx="751.46" cy="288.70" rx="67.62" ry="151.54" transform="rotate(-43.00 751.46 288.70)" fill="url(#cr-hero-dark-emb-je-av-cap-glow)"/>
-  <line x1="512.0" y1="512.0" x2="640.12" y2="189.78" stroke="url(#cr-hero-dark-emb-je-av-gen)" stroke-width="8.0" stroke-linecap="round"/>
-  <line x1="512.0" y1="512.0" x2="842.37" y2="406.67" stroke="url(#cr-hero-dark-emb-je-av-gen)" stroke-width="8.0" stroke-linecap="round"/>
-  <ellipse cx="751.46" cy="288.70" rx="67.62" ry="151.54" transform="rotate(-43.00 751.46 288.70)" fill="none" stroke="url(#cr-hero-dark-emb-je-av-cap-rim)" stroke-width="8.0"/>
-  <circle cx="751.46" cy="288.70" r="18" fill="url(#cr-hero-dark-emb-je-av-pierce)"/>
-  <line x1="751.46" y1="288.70" x2="844.77" y2="201.69" stroke="url(#cr-hero-dark-emb-je-av-axis-fwd)" stroke-width="8.5" stroke-linecap="round"/>
-  <path d="M 568.16 370.76 A 152.00 152.00 0 0 1 656.82 465.83" fill="none" stroke="#2BE6AE" stroke-width="9.5" stroke-linecap="round" opacity="0.95"/>
-  <circle cx="623.17" cy="408.34" r="15.5" fill="#1FDDA6"/>
-  <circle cx="623.17" cy="408.34" r="6.8" fill="#FFFFFF"/>
-  <circle cx="512.0" cy="512.0" r="40" fill="url(#cr-hero-dark-emb-je-av-origin)"/>
-  <circle cx="512.0" cy="512.0" r="14.5" fill="#FFFFFF"/>
+  <rect width="1024" height="1024" fill="#060A12"/>
+  <circle cx="512.0" cy="512.0" r="502.0" fill="url(#cr-hero-dark-emb-je-av-bg)" stroke="#2E5A88" stroke-width="16"/>
+  <circle cx="512.0" cy="512.0" r="438.0" fill="none" stroke="#8EBCFF" stroke-width="5.5" stroke-dasharray="22 16" opacity="0.34"/>
+  <circle cx="512.0" cy="512.0" r="352.0" fill="url(#cr-hero-dark-emb-je-av-sphere)" stroke="#6E94CC" stroke-width="8.0" opacity="0.54"/>
+  <ellipse cx="512.0" cy="512.0" rx="352.0" ry="105.6" transform="rotate(-16 512.0 512.0)" fill="none" stroke="#79C7FF" stroke-width="6.0" opacity="0.34"/>
+  <ellipse cx="512.0" cy="512.0" rx="109.1" ry="352.0" transform="rotate(-18 512.0 512.0)" fill="none" stroke="#79C7FF" stroke-width="5.5" opacity="0.28"/>
+  <ellipse cx="512.0" cy="512.0" rx="352.0" ry="119.7" transform="rotate(30 512.0 512.0)" fill="none" stroke="#6FE8B0" stroke-width="5.0" stroke-dasharray="16 12" opacity="0.30"/>
+  <polygon points="341.3,610.6 177.3,595.5 225.4,332.9" fill="#1CD173" fill-opacity="0.08" stroke="#6FE8B0" stroke-width="4.0" stroke-opacity="0.32"/>
+  <line x1="825.3" y1="638.6" x2="652.3" y2="827.1" stroke="#4C96FF" stroke-width="5.0" opacity="0.34"/>
+  <line x1="652.3" y1="827.1" x2="385.4" y2="825.3" stroke="#4C96FF" stroke-width="5.0" opacity="0.34"/>
+  <line x1="385.4" y1="825.3" x2="177.3" y2="595.5" stroke="#4C96FF" stroke-width="5.0" opacity="0.34"/>
+  <line x1="177.3" y1="595.5" x2="225.4" y2="332.9" stroke="#4C96FF" stroke-width="5.0" opacity="0.34"/>
+  <line x1="225.4" y1="332.9" x2="428.5" y2="177.3" stroke="#4C96FF" stroke-width="5.0" opacity="0.34"/>
+  <line x1="341.3" y1="610.6" x2="385.4" y2="825.3" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="341.3" y1="610.6" x2="177.3" y2="595.5" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="341.3" y1="610.6" x2="225.4" y2="332.9" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="400.3" y1="358.2" x2="225.4" y2="332.9" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="400.3" y1="358.2" x2="428.5" y2="177.3" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="564.4" y1="694.7" x2="825.3" y2="638.6" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="564.4" y1="694.7" x2="652.3" y2="827.1" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="564.4" y1="694.7" x2="385.4" y2="825.3" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="341.3" y1="610.6" x2="400.3" y2="358.2" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="341.3" y1="610.6" x2="564.4" y2="694.7" stroke="#79C7FF" stroke-width="4.2" opacity="0.28"/>
+  <line x1="512.0" y1="512.0" x2="341.3" y2="610.6" stroke="#1CD173" stroke-width="3.6" stroke-dasharray="12 10" opacity="0.26"/>
+  <line x1="512.0" y1="512.0" x2="400.3" y2="358.2" stroke="#79C7FF" stroke-width="3.6" stroke-dasharray="12 10" opacity="0.26"/>
+  <line x1="512.0" y1="512.0" x2="564.4" y2="694.7" stroke="#A8A7FF" stroke-width="3.6" stroke-dasharray="12 10" opacity="0.26"/>
+  <line x1="250.4" y1="747.5" x2="512.0" y2="512.0" stroke="url(#cr-hero-dark-emb-je-av-ray-back)" stroke-width="10.0" stroke-linecap="round"/>
+  <circle cx="250.4" cy="747.5" r="30.0" fill="#A8A7FF" fill-opacity="0.16" stroke="#A8A7FF" stroke-width="3.2" stroke-opacity="0.55"/>
+  <circle cx="250.4" cy="747.5" r="14.5" fill="#A8A7FF"/>
+  <path d="M 512.00 512.00 L 611.47 243.84 A 58.00 136.00 -42.00 1 1 789.09 441.11 Z" fill="url(#cr-hero-dark-emb-je-av-cone-body)"/>
+  <line x1="512.0" y1="512.0" x2="709.7" y2="334.0" stroke="#FFFFFF" stroke-width="8.0" stroke-linecap="round" opacity="0.88"/>
+  <ellipse cx="709.68" cy="334.01" rx="58.00" ry="136.00" transform="rotate(-42.00 709.68 334.01)" fill="url(#cr-hero-dark-emb-je-av-cap-fill)" stroke="url(#cr-hero-dark-emb-je-av-cap-rim)" stroke-width="10.0"/>
+  <line x1="512.00" y1="512.00" x2="611.47" y2="243.84" stroke="url(#cr-hero-dark-emb-je-av-gen)" stroke-width="10.0" stroke-linecap="round"/>
+  <line x1="512.00" y1="512.00" x2="789.09" y2="441.11" stroke="url(#cr-hero-dark-emb-je-av-gen)" stroke-width="10.0" stroke-linecap="round"/>
+  <path d="M 563.47 373.24 A 148.00 148.00 0 0 1 655.38 475.32" fill="none" stroke="#1CD173" stroke-width="10.5" stroke-linecap="round"/>
+  <circle cx="621.99" cy="412.97" r="16.5" fill="#1CD173"/>
+  <circle cx="621.99" cy="412.97" r="7.5" fill="#FFFFFF"/>
+  <line x1="709.7" y1="334.0" x2="804.8" y2="248.4" stroke="url(#cr-hero-dark-emb-je-av-ray-fwd)" stroke-width="11.5" stroke-linecap="round"/>
+  <circle cx="709.7" cy="334.0" r="18.0" fill="#FFD22E" stroke="#FFFFFF" stroke-width="6.0"/>
+  <circle cx="804.8" cy="248.4" r="30.0" fill="#FFD22E" fill-opacity="0.18" stroke="#FFD22E" stroke-width="3.2" stroke-opacity="0.58"/>
+  <circle cx="804.8" cy="248.4" r="15.0" fill="#FFD22E"/>
+  <circle cx="825.3" cy="638.6" r="31.2" fill="#1CD173" fill-opacity="0.14" stroke="#1CD173" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="825.3" cy="638.6" r="14.5" fill="#1CD173"/>
+  <circle cx="652.3" cy="827.1" r="27.9" fill="#79C7FF" fill-opacity="0.14" stroke="#79C7FF" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="652.3" cy="827.1" r="13.0" fill="#79C7FF"/>
+  <circle cx="385.4" cy="825.3" r="30.1" fill="#FFD22E" fill-opacity="0.14" stroke="#FFD22E" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="385.4" cy="825.3" r="14.0" fill="#FFD22E"/>
+  <circle cx="177.3" cy="595.5" r="29.0" fill="#79C7FF" fill-opacity="0.14" stroke="#79C7FF" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="177.3" cy="595.5" r="13.5" fill="#79C7FF"/>
+  <circle cx="225.4" cy="332.9" r="31.2" fill="#1CD173" fill-opacity="0.14" stroke="#1CD173" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="225.4" cy="332.9" r="14.5" fill="#1CD173"/>
+  <circle cx="428.5" cy="177.3" r="29.0" fill="#A8A7FF" fill-opacity="0.14" stroke="#A8A7FF" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="428.5" cy="177.3" r="13.5" fill="#A8A7FF"/>
+  <circle cx="341.3" cy="610.6" r="24.7" fill="#1CD173" fill-opacity="0.14" stroke="#1CD173" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="341.3" cy="610.6" r="11.5" fill="#1CD173"/>
+  <circle cx="400.3" cy="358.2" r="24.7" fill="#79C7FF" fill-opacity="0.14" stroke="#79C7FF" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="400.3" cy="358.2" r="11.5" fill="#79C7FF"/>
+  <circle cx="564.4" cy="694.7" r="23.6" fill="#A8A7FF" fill-opacity="0.14" stroke="#A8A7FF" stroke-width="3.0" stroke-opacity="0.45"/>
+  <circle cx="564.4" cy="694.7" r="11.0" fill="#A8A7FF"/>
+  <circle cx="512.0" cy="512.0" r="36.0" fill="#1CD173" fill-opacity="0.20" stroke="#6FE8B0" stroke-width="4.0" stroke-opacity="0.65"/>
+  <circle cx="512.0" cy="512.0" r="20.0" fill="#FFFFFF"/>
     </g>
-    <circle cx="512" cy="512" r="498" fill="none" stroke="#2D4A7C" stroke-width="14" opacity="0.85"/>
   </g>
-  <g transform="translate(214.0,42.0)">
-    <path d="M 0 -6.5 A 6.5 6.5 0 0 1 6.5 0" fill="none" stroke="#4285F4" stroke-width="2.7"/>
-    <path d="M 6.5 0 A 6.5 6.5 0 0 1 0 6.5" fill="none" stroke="#EA4335" stroke-width="2.7"/>
-    <path d="M 0 6.5 A 6.5 6.5 0 0 1 -6.5 0" fill="none" stroke="#FBBC04" stroke-width="2.7"/>
-    <path d="M -6.5 0 A 6.5 6.5 0 0 1 0 -6.5" fill="none" stroke="#34A853" stroke-width="2.7"/>
-    <circle cx="0" cy="0" r="3.0" fill="#141619"/>
+  <g transform="translate(208.0,50.0)">
+    <path d="M 0 -8.0 A 8.0 8.0 0 0 1 8.0 0" fill="none" stroke="#4285F4" stroke-width="3.4"/>
+    <path d="M 8.0 0 A 8.0 8.0 0 0 1 0 8.0" fill="none" stroke="#EA4335" stroke-width="3.4"/>
+    <path d="M 0 8.0 A 8.0 8.0 0 0 1 -8.0 0" fill="none" stroke="#FBBC04" stroke-width="3.4"/>
+    <path d="M -8.0 0 A 8.0 8.0 0 0 1 0 -8.0" fill="none" stroke="#34A853" stroke-width="3.4"/>
+    <circle cx="0" cy="0" r="3.7" fill="#141619"/>
   </g>
-  <text x="230" y="46.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" font-weight="700" letter-spacing="0.95" fill="#8EBCFF">HEADER-ONLY C++20 · AVX-512+GFNI / CUDA sm_89 / WASM · v3.0.0</text>
-  <text x="204" y="88" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="30" font-weight="800" letter-spacing="-0.5" fill="#F0F2F5">Cone-RaBitQ · GFNI-Golay/Leech</text>
-  <text x="204" y="116" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14" fill="#C7CDD6">Cone-Axis α* · Exact Spherical–Wilson · Algebraic 24D Golay/Leech &amp; Progressive 2xGolay · SphereScan</text>
-  <g transform="translate(204.0,152.0)">
-    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#1A1C20" stroke="#2C313C" stroke-width="1"/>
-    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#1CD173" opacity="0.9"/>
-    <circle cx="17" cy="19" r="4" fill="#1CD173"/>
-    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#F0F2F5">1,887 QPS (+70.2%)</text>
-    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#6FE8B0">GIST-1M Leech-0.75b (L3)</text>
-    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#245E46" stroke-width="0.6" opacity="0.55"/>
+  <text x="226" y="55.5" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14.2" font-weight="700" letter-spacing="0.7" fill="#8EBCFF">HEADER-ONLY C++20 · AVX-512+GFNI / CUDA sm_89 · v3.0.0</text>
+  <text x="198" y="106" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="33.5" font-weight="800" letter-spacing="-0.6" fill="#F0F2F5">Cone-RaBitQ · GFNI-Golay/Leech</text>
+  <text x="198" y="137" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="18.0" font-weight="500" fill="#C7CDD6">Cone-Axis α* · Spherical–Wilson</text>
+  <text x="198" y="170" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="18.0" font-weight="500" fill="#C7CDD6">24D Golay/Leech &amp; Progressive 2xGolay · SphereScan</text>
+  <g transform="translate(32.0,206.0)">
+    <rect x="0" y="0" width="410" height="84" rx="14" fill="#1A1C20" stroke="#245E46" stroke-width="1.2"/>
+    <rect x="14" y="16" width="5" height="52" rx="2.5" fill="#1CD173"/>
+    <text x="32" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="24.0" font-weight="800" fill="#F0F2F5">1,887 QPS (+70.2%)</text>
+    <text x="32" y="66" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15.2" font-weight="600" fill="#6FE8B0">GIST-1M Leech-0.75b (L3 V-Cache)</text>
   </g>
-  <g transform="translate(450.0,152.0)">
-    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#1A1C20" stroke="#2C313C" stroke-width="1"/>
-    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#4C96FF" opacity="0.9"/>
-    <circle cx="17" cy="19" r="4" fill="#4C96FF"/>
-    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#F0F2F5">453 Reranks (-74.5%)</text>
-    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#8EBCFF">GFNI-2xGolay · 0 B codebook</text>
-    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#2E4E80" stroke-width="0.6" opacity="0.55"/>
+  <g transform="translate(458.0,206.0)">
+    <rect x="0" y="0" width="410" height="84" rx="14" fill="#1A1C20" stroke="#2E4E80" stroke-width="1.2"/>
+    <rect x="14" y="16" width="5" height="52" rx="2.5" fill="#4C96FF"/>
+    <text x="32" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="21.5" font-weight="800" fill="#F0F2F5">453 Reranks (-74.5%)</text>
+    <text x="32" y="66" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15.2" font-weight="600" fill="#8EBCFF">GFNI-2xGolay · 0 B codebook</text>
   </g>
-  <g transform="translate(696.0,152.0)">
-    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#1A1C20" stroke="#2C313C" stroke-width="1"/>
-    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#8D8BFF" opacity="0.9"/>
-    <circle cx="17" cy="19" r="4" fill="#8D8BFF"/>
-    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#F0F2F5">8.49 Bvecs/s (57.6×)</text>
-    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#BCB9FF">RTX sm_89 lop3 vs FP16</text>
-    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#424087" stroke-width="0.6" opacity="0.55"/>
+  <g transform="translate(32.0,304.0)">
+    <rect x="0" y="0" width="410" height="84" rx="14" fill="#1A1C20" stroke="#424087" stroke-width="1.2"/>
+    <rect x="14" y="16" width="5" height="52" rx="2.5" fill="#8D8BFF"/>
+    <text x="32" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="21.5" font-weight="800" fill="#F0F2F5">8.49 Bvecs/s (57.6×)</text>
+    <text x="32" y="66" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15.2" font-weight="600" fill="#BCB9FF">RTX sm_89 lop3 vs FP16</text>
   </g>
-  <g transform="translate(942.0,152.0)">
-    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="#1A1C20" stroke="#2C313C" stroke-width="1"/>
-    <rect x="0" y="0" width="4" height="56.0" rx="2" fill="#FFD22E" opacity="0.9"/>
-    <circle cx="17" cy="19" r="4" fill="#FFD22E"/>
-    <text x="28" y="23.5" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#F0F2F5">61 Lean 4 + Z3</text>
-    <text x="14" y="42" font-family="'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.2" fill="#FFE074">0 sorryAx · cross-ISA parity</text>
-    <rect x="0" y="0" width="232.0" height="56.0" rx="12" fill="none" stroke="#6B561B" stroke-width="0.6" opacity="0.55"/>
+  <g transform="translate(458.0,304.0)">
+    <rect x="0" y="0" width="410" height="84" rx="14" fill="#1A1C20" stroke="#6B561B" stroke-width="1.2"/>
+    <rect x="14" y="16" width="5" height="52" rx="2.5" fill="#FFD22E"/>
+    <text x="32" y="40" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="24.0" font-weight="800" fill="#F0F2F5">61 Lean 4 + Z3</text>
+    <text x="32" y="66" font-family="'Google Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="15.2" font-weight="600" fill="#FFE074">0 sorryAx · cross-ISA parity</text>
   </g>
 </svg>
