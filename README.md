@@ -20,7 +20,7 @@
 
 # Cone-RaBitQ (`v3.0.0`)
 
-> **Cone-axis $\alpha^*$ projection, exact Spherical–Wilson error bounds, codebook-free algebraic 24D `GFNI-Golay/Leech` & `Progressive Split-Slab 2xGolay` codecs (`AVX-512+GFNI+VBMI` + zero-SDK `sm_89` CUDA `lop3.b32`), `SphereScan` sub-1-bit antipodal codebooks, zero-padding Kronecker–Hadamard rotators, and 61 machine-checked Lean 4.36.0 theorems for anisotropic and multi-cone vector search.**
+> **Cone-axis $`\alpha^{\ast}`$ projection, exact Spherical–Wilson error bounds, codebook-free algebraic 24D `GFNI-Golay/Leech` & `Progressive Split-Slab 2xGolay` codecs (`AVX-512+GFNI+VBMI` + zero-SDK `sm_89` CUDA `lop3.b32`), `SphereScan` sub-1-bit antipodal codebooks, zero-padding Kronecker–Hadamard rotators, and 61 machine-checked Lean 4.36.0 theorems for anisotropic and multi-cone vector search.**
 
 `Cone-RaBitQ` is a lightweight, host-agnostic library of drop-in quantization, estimation, and pruning primitives across **Cosine**, **Inner Product (MIPS)**, and general unnormalized **$L_2$** search. It exposes composable mechanism-first primitives without imposing a storage engine or index container, plugging cleanly into `RaBitQ-Library`, `Faiss`, HNSW proximity graphs, GPU batch scanners, and multi-cone RAG runtimes.
 
@@ -46,7 +46,7 @@
 | **GIST-1M vs Meta `Faiss 1.16.1`** (identical lists) | `Faiss` `k_f=64`: `640` reranks (`91.0%` / `96.7%` R@10) | **`Cone-RaBitQ`: `118.0` / `126.4` reranks (`91.4%` / `97.4%` R@10)** | **`5.43×` / `5.06×` fewer reranks + higher R@10** |
 | **Formal & Cross-ISA Verification** | IEEE-754 scalar reference | **`MSVC` / `GCC 13.3` / `Clang 18.1` / `Python` / `WASM` / `CUDA sm_89`** | **`0.0f` bit-exact · 61 Lean 4.36.0 + Z3 proofs** |
 
-> **Honest Regime Boundary (`T2I-200K`, $D=200$):** On low-dimensional $D=200$, `24D` algebraic blocks pad $200 \to 216$ while `SphereScan-8D` divides $200$ cleanly (`12,461` vs `11,663 QPS` for `GFNI-2xGolay`, though `GFNI-Golay-G24` still beats `SphereScan-16D` on both QPS and reranks at `np=32/64`), and Stage-1 `0.50b` survival rises to `~31%` — so `Progressive-2xGolay` should be gated to $D \ge 768$ where Stage-1 survival stays $\le 4\%$.
+> **Honest Regime Boundary (`T2I-200K`, $D=200$):** On low-dimensional $D=200$, `24D` algebraic blocks pad $200 \to 216$ while `SphereScan-8D` divides $200$ cleanly (`12,461` vs `11,663 QPS` for `GFNI-2xGolay`, though `GFNI-Golay-G24` still beats `SphereScan-16D` on both QPS and reranks at `np=32/64`), and Stage-1 `0.50b` survival rises to `~31%` — so `Progressive-2xGolay` should be gated to $D \ge 768$ where Stage-1 survival stays $`\le 4\%`$.
 
 ## Core Primitives (`v3.0.0`)
 
@@ -54,11 +54,11 @@
 | :--- | :--- | :--- |
 | `golay_leech` & `cuda_golay` (`v3.0.0`) | **Theorem 4 + 15 Lean 4 + Z3 + `sm_89` `0/4096` parity** | Five zero-codebook algebraic 24D codecs synthesized on-the-fly via `vgf2p8affineqb` + `vpermb` (CPU) and 21-op `lop3.b32` (zero-SDK NVRTC `sm_89` GPU): **`GolayG8_033b`** (`0.333 bpd`), **`GolayG24_050b`** (`0.500 bpd`, exact Curtis MOG Hexacode encoder), **`LeechShape3_075b`** (`0.750 bpd`, exact $\Lambda_{24}$ norm² `32`), **`TwoGolay_100b`** (`1.000 bpd`, exact 5-value norm² lattice `{24, 216, 312, 408, 600}`), and **`ProgressiveTwoGolay`** (`0.50 -> 1.00 bpd` split-slab refinement sharing one 8-bit `q_max=255` butterfly sextet LUT under Bonferroni $\delta/2 + \delta/2$ union-bound soundness). |
 | `spherical_wilson` | **Theorem 1 & Corollary 1** | Cone-agnostic exact spherical Beta/Student $t$ quantiles, self-normalized Spherical–Wilson upper confidence bounds (for 1-bit, `1+1` progressive, $B$-bit Extended RaBitQ, `SphereScan`, and `GFNI-Golay/Leech`), `0 B` $\tan\theta_1$ recovery, and monotone LUT perturbation propagation. |
-| `cone_axis` | **Theorem 2 & Theorem 3** | Optimal $\alpha^* = \langle \mathbf{q}, \boldsymbol{\mu}_k \rangle / \|\boldsymbol{\mu}_k\|^2$ orthogonal cone-axis projection dominating both $\alpha = 0$ and IVF $\alpha = 1$ across `Cosine`, `IP`, and unnormalized `L2`, plus Pythagorean sub-cone variance split gain and Corollary 1 near-collinearity fallback guard ($\sin\phi_k \le 0.05$). |
+| `cone_axis` | **Theorem 2 & Theorem 3** | Optimal $`\alpha^{\ast} = \langle \mathbf{q}, \boldsymbol{\mu}_k \rangle / \lVert\boldsymbol{\mu}_k\rVert^2`$ orthogonal cone-axis projection dominating both $\alpha = 0$ and IVF $\alpha = 1$ across `Cosine`, `IP`, and unnormalized `L2`, plus Pythagorean sub-cone variance split gain and Corollary 1 near-collinearity fallback guard ($\sin\phi_k \le 0.05$). |
 | `spherescan_codebooks` | **OpenAI-1536d IVF & HNSW** | Built-in sub-1-bit & 1-bit antipodal spherical codebooks (1 byte per subspace: 7-bit line ID + sign bit): **`SphereScan-16D-NR16-0.5b`** (exact algebraic Kerdock $K(4)$ = Nordstrom–Robinson $N_{16}$ 8-coset zero-multiply FWHT16 at **0.50 bpd**), **`12D-Lloyd-0.67b`**, **`8D-Lloyd/Remez-1.0b`**, and **`24D-Lloyd-0.33b`**. |
-| `rotator` | **12 Lean 4 & SymPy/Z3 certs** | Pluggable SIMD-accelerated orthogonal rotations: exact Haar $O(D)$, padded power-of-2 `PaddedFht`, zero-padding `Wht3Mix3` ($D = 3 \cdot 2^k$), and leak-free `KroneckerHadamard` (52-add Half-Skew-Williamson $H_{12}$, 142-op Paley-II $\mathbb{F}_9$ $H_{20}$, 51-op $C_{10}$, and $H_{2^m}$: zero padding on `200`/`384`/`400`/`640`/`768`/`960`/`1152`/`1280`/`1536`/`2560`/`3072`/`4096`). |
+| `rotator` | **12 Lean 4 & SymPy/Z3 certs** | Pluggable SIMD-accelerated orthogonal rotations: exact Haar $O(D)$, padded power-of-2 `PaddedFht`, zero-padding `Wht3Mix3` ($D = 3 \cdot 2^k$), and leak-free `KroneckerHadamard` (52-add Half-Skew-Williamson $H_{12}$, 142-op Paley-II $`\mathbb{F}_9`$ $`H_{20}`$, 51-op $`C_{10}`$, and $`H_{2^m}`$: zero padding on `200`/`384`/`400`/`640`/`768`/`960`/`1152`/`1280`/`1536`/`2560`/`3072`/`4096`). |
 | `quantizer` & `fastscan` | **Cross-ISA Bit-Exact Parity CI** | 1-bit RaBitQ, `1+1` exact 2-bit Gaussian Lloyd-Max bipolar Plane-1 ($\tau_z = 0.98159883$), $B$-bit Extended RaBitQ, `SphereScan`, and `GFNI-Golay/Leech` FastScan (`AVX-512+GFNI+VBMI`, `AVX2`, `WASM SIMD128`, `CUDA sm_89`, and IEEE-754 scalar reference) with overflow-free `uint16_t` → `int32_t` accumulation. |
-| `AsymmetricLatticeProof` | **22 Lean 4.36.0 Theorems** | Machine-checked arbitrary-dimension proofs for asymmetric order-margin inverted-index gain, Block-Max WAND & lazy negation bounds, thermometer bit-slice exactness, contrapositive dual-closed Belnap 4-valued bit-lattice (`HBL1`), fixed-weight $T_0$ quasi-metric (+ verified L1-normalized counterexample), quantization Lipschitz sandwich, SiftMax Lemma 4.1 Cauchy–Schwarz propagation & $\alpha^*$ dominance, joint 4-channel BnB pruning, and Bloom-cone pigeonhole bounds. |
+| `AsymmetricLatticeProof` | **22 Lean 4.36.0 Theorems** | Machine-checked arbitrary-dimension proofs for asymmetric order-margin inverted-index gain, Block-Max WAND & lazy negation bounds, thermometer bit-slice exactness, contrapositive dual-closed Belnap 4-valued bit-lattice (`HBL1`), fixed-weight $T_0$ quasi-metric (+ verified L1-normalized counterexample), quantization Lipschitz sandwich, SiftMax Lemma 4.1 Cauchy–Schwarz propagation & $`\alpha^{\ast}`$ dominance, joint 4-channel BnB pruning, and Bloom-cone pigeonhole bounds. |
 
 ## Repository Structure
 
@@ -91,7 +91,7 @@ node --test js/test.mjs
 
 ## Technical Report & Citation
 
-The standalone Technical Report (`paper/main.tex`) documents Theorems 1–4, Corollary 1, zero-LUT-rebuild shared-query factored $\alpha^*$, `SphereScan` v2.0.0 antipodal codebooks, `GFNI-Golay/Leech` & `Progressive Split-Slab 2xGolay` v3.0.0 codecs + `sm_89` CUDA kernels, 61 Lean 4.36.0 + Z3 formal certificates, and full multi-dataset empirical benchmarks.
+The standalone Technical Report (`paper/main.tex`) documents Theorems 1–4, Corollary 1, zero-LUT-rebuild shared-query factored $`\alpha^{\ast}`$, `SphereScan` v2.0.0 antipodal codebooks, `GFNI-Golay/Leech` & `Progressive Split-Slab 2xGolay` v3.0.0 codecs + `sm_89` CUDA kernels, 61 Lean 4.36.0 + Z3 formal certificates, and full multi-dataset empirical benchmarks.
 
 See [CITATION.cff](CITATION.cff) for citation metadata.
 
