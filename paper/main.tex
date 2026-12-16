@@ -1,8 +1,13 @@
-\documentclass[10pt,letterpaper]{article}
+\documentclass[9pt,letterpaper]{article}
 
-\usepackage{jdendres-report}
+\usepackage[nature]{jdendres-report}
 \usepackage{algorithm}
 \usepackage[noend]{algpseudocode}
+
+\renewcommand{\topfraction}{0.90}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.75}
 
 % Notation macros
 \newcommand{\R}{\mathbb{R}}
@@ -25,29 +30,28 @@
 \input{tables/results_tables.tex}
 \input{tables/results_v3_tables.tex}
 
-\jdCategory{SYSTEMS \& QUANTIZATION TECHNICAL REPORT}
+\jdCategory{SYSTEMS, VECTOR QUANTIZATION \& FORMAL VERIFICATION}
 \jdVersion{v3.0.0}
 \jdDate{December 14, 2026}
+\jdVerify{61 Lean~4.36.0 Thms $\cdot$ 3 Neg.\ Gates}
+\jdLicense{MIT / CC0-1.0 / CC-BY-4.0}
+\jdMetric{1,887 QPS CPU $\cdot$ 8.49 Bv/s GPU}
 \jdRunningTitle{Cone-RaBitQ v3.0.0: $\alpha^*$ Projection, Spherical--Wilson Bounds \& 24D GFNI-Golay/Leech}
 \jdTitle{Cone-RaBitQ: Cone-Axis $\alpha^*$ Projection, Exact Spherical--Wilson Bounds, and Algebraic 24D GFNI-Golay/Leech Vector Search}
 \jdRepo{https://github.com/inSeas0n/Cone-RaBitQ}{github.com/inSeas0n/Cone-RaBitQ}
 \jdDoi{https://doi.org/10.5281/zenodo.25184750}{10.5281/zenodo.25184750}
 \jdWeb{https://jordanendres.com/cone-rabitq}{jordanendres.com/cone-rabitq}
+\jdSummary{Random binary quantization (RaBitQ) and Extended $B$-bit RaBitQ provide analytical distance error bounds for high-dimensional ANN search, yet two geometric bottlenecks limit anisotropic text embeddings, cross-modal retrieval, and unnormalized Euclidean corpora: conservative linear bounds drop the spherical curvature factor $\sqrt{1-s^2}$ at fixed confidence thresholds, and standard IVF double-sided centering ($\alpha{=}1$) undergoes an exact phase transition whenever $2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}^2$, strictly inflating variance on out-of-cone queries. Here we present \crname{}~v3.0.0, a header-only C++20 SIMD and zero-SDK \texttt{sm\_89} CUDA library unifying exact-tail self-normalized \texttt{spherical\_wilson} bounds with mandatory unity-clamp guard ($\shat \ge 1 \Rightarrow 1$), query-adaptive orthogonal \texttt{cone\_axis} projection $\astar = \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$ via zero-LUT-rebuild shared-query factoring, \texttt{SphereScan} sub-1-bit codebooks, and zero-codebook 24D algebraic \texttt{GFNI-Golay/Leech} codecs with Progressive Split-Slab \texttt{2xGolay}. Certified by 61 pure \texttt{Init}/\texttt{Std} Lean~4.36.0 theorems (+3 failing negative gates, Z3/SymPy, bit-exact cross-ISA parity), \crname{} reaches 1,887\,QPS on \texttt{GIST-1M} (\texttt{GFNI-Leech-Shape3} in 88.9\,MiB L3 V-Cache, $+70.2\%$ over 1-bit), cuts reranks by $74.5\%$ ($5.43\times$ fewer than \texttt{Faiss~1.16.1}), hits 8.49\,Bvecs/s ($57.6\times$ FP16) on RTX~4070~Ti~SUPER, and delineates low-dimension ($D{=}200$) and $K{=}200$ falsification boundaries.}
 
 \begin{document}
 \jdMakeTitle
 
-\begin{jdabstract}
-Random binary quantization (RaBitQ) and Extended $B$-bit RaBitQ provide strong theoretical distance-estimation guarantees for high-dimensional Approximate Nearest Neighbor (ANN) search and have seen rapid adoption across modern vector engines including \texttt{Faiss} and \texttt{RaBitQ-Library}. However, two geometric bottlenecks limit existing RaBitQ deployments on anisotropic text embeddings, cross-modal retrieval, and unnormalized Euclidean corpora: (i)~existing error bounds treat the spherical noise amplitude $\sqrt{1-s^2}$ conservatively by replacing it with~$1$ (and production engines often hardcode a single fixed confidence level such as $\varepsilon_0{=}1.9$, corresponding to a $\approx\!2.87\%$ one-sided tail, rather than exposing exact configurable $\delta$), leaving tightening headroom unused; and (ii)~standard IVF double-sided centering ($\alpha{=}1$) suffers an exact phase transition whenever $2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}^2$, strictly inflating quantization variance on out-of-cone and cross-modal queries.
-
-We present \crname{}, a host-agnostic library of composable, machine-verified primitives---\texttt{spherical\_wilson}, \texttt{cone\_axis}, \texttt{SphereScan} sub-1-bit antipodal codebooks, and (\textbf{v3.0.0}) codebook-free algebraic 24D \texttt{GFNI-Golay/Leech} codecs with \emph{Progressive Split-Slab \texttt{2xGolay}}---supporting \textsc{Cosine}, \textsc{IP}, and general unnormalized $L_2$ search across CPU AVX-512+GFNI+VBMI, portable AVX2/scalar, WebAssembly SIMD128, and zero-SDK \texttt{sm\_89} CUDA \texttt{lop3.b32}. First, \textbf{Theorem~1} derives the exact spherical Beta/Student-$t$ quantile and self-normalized Spherical--Wilson confidence bound with mandatory unity-clamp guard ($\shat \ge 1 \Rightarrow 1$), provably strictly narrower than additive linear bounds at zero extra storage, alongside monotone FastScan LUT perturbation propagation (\textbf{Corollary~1}). Second, \textbf{Theorem~2} proves that the query-adaptive orthogonal cone-axis projection $\astar = \ip{\qvec}{\muvec_k}/\norm{\muvec_k}^2$ universally dominates both $\alpha{=}0$ and $\alpha{=}1$, while \textbf{Theorem~3} gives an exact Pythagorean sub-cone split identity. Third, \textbf{Theorem~4} fuses \crname{} with 24-dimensional extended binary Golay $\mathcal{G}_{24}$ and Leech $\Lambda_{24}$ shells via on-the-fly GFNI parity synthesis (zero float codebook storage), proves the exact 5-value squared-norm lattice $\{24, 216, 312, 408, 600\}$ for \texttt{2xGolay}, and introduces \emph{Progressive Split-Slab \texttt{2xGolay}} ($0.50\to 1.00$\,bpd sharing a single 8-bit sextet LUT under Bonferroni $\delta/2 + \delta/2$ union-bound soundness). All \textbf{61} algebraic, rotator, asymmetric order-lattice, and Golay/Leech theorems are machine-checked in Lean~4.36.0 (\texttt{Init}/\texttt{Std}-only, \texttt{0 sorryAx}) alongside 3 failing negative gates, Z3~\texttt{QF\_NRA} certificates, and bit-exact cross-ISA parity CI. Across native AVX-512 \texttt{RaBitQ-Library}, Meta \texttt{Faiss~1.16.1}, and full 3-dataset IVF + GPU benchmarks, \crname{}~v3.0.0 reaches \textbf{1,887\,QPS} on \texttt{GIST-1M} (\texttt{nprobe=64}, $97.36\%$ R@10, \texttt{GFNI-Leech-Shape3} in $88.9$\,MiB L3 V-Cache, $+70.2\%$ over 1-bit \crname{}), cuts exact reranks to \textbf{453.4} (\texttt{GFNI-2xGolay}, $-74.5\%$ vs.\ 1-bit, $-14.8\%$ vs.\ \texttt{SphereScan-8D}), beats all 1.0\,bpd baselines at \texttt{nprobe=128} via L3-resident \texttt{Progressive-2xGolay} ($1{,}183$\,QPS, $+13.0\%$ vs.\ \texttt{SphereScan-8D}), and achieves up to \textbf{8.49\,Bvecs/s} (\textbf{57.6$\times$} over FP16-Dense) on a quiescent RTX~4070~Ti~SUPER (\texttt{sm\_89})---while honestly delineating low-dimensional ($D{=}200$) padding and large-$K$ ($K{=}200$) falsification boundaries.
-\end{jdabstract}
-
-\jdkpistrip
-  {1,887 QPS}{GIST-1M L3 \#1 (+70.2\% vs 1b)}
-  {453 Reranks}{GFNI-2xGolay (-74.5\%, 0\,B cb)}
-  {8.49 Bv/s}{RTX sm\_89 Cold-L2 (57.6$\times$ FP16)}
-  {61 Lean 4}{Init/Std \textperiodcentered\ 0 sorryAx \textperiodcentered\ +3 neg}
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\naturefullwidth]{assets/fig0_conerabitq_hybrid.pdf}
+  \jdcaptiontwo{Cone-axis $\alpha^*$ projection, exact Spherical--Wilson pruning, and zero-codebook 24D GFNI-Golay/Leech throughput across CPU and GPU.}{\textbf{a}, Nano Banana~3 cutaway studio plate of cone-projected residual vectors and 24D Golay/Leech shells flowing left-to-right into the three-stage \crname{}~v3.0.0 pipeline (shared-query factored $\alpha^*$ projection, Lazy Linear$\to$Wilson pre-filtering with mandatory unity guard, and \texttt{vgf2p8affineqb}/\texttt{lop3.b32} 24D Golay/Leech Progressive Split-Slab decoding). \textbf{b}, Quiescent single-threaded Ryzen~7 9800X3D AVX-512+GFNI+VBMI throughput on \texttt{GIST-1M} (\texttt{np=64}), showing L3-resident \texttt{GFNI-Leech-Shape3} ($88.9\text{\,MiB}$) reaching $1{,}887\text{\,QPS}$ ($+70.2\%$ over 1-bit) and \texttt{GFNI-2xGolay} cutting reranks to $453.4$ ($-74.5\%$). \textbf{c}, Quiescent RTX~4070~Ti~SUPER (\texttt{sm\_89}, Cold-L2) full-scan throughput on \texttt{GIST-1M}, scaling to $8.49\text{\,Bvecs/s}$ ($57.6\times$ FP16-Dense).}
+  \label{fig:conerabitq_hero}
+\end{figure*}
 
 \section{Introduction}
 \label{sec:intro}
@@ -59,7 +63,7 @@ RaBitQ~\cite{gao2024rabitq} and Extended $B$-bit RaBitQ~\cite{gao2025extended} m
 Yet deploying RaBitQ across contemporary embedding distributions exposes two structural mismatches between theory and practice:
 
 \paragraph{1. Loose linear bounds and fixed confidence operating points.}
-In RaBitQ, the estimation error on the unit sphere $S^{D-1}$ scales as $\sqrt{1 - s^2}\tan\theta_B \cdot U$, where $s = \ip{\mathbf{o}}{\qvec} \in [-1,1]$ is the unknown true residual cosine, $\theta_B$ is the quantization angle, and $U$ is a zero-mean spherical coordinate. Gao and Long~\cite{gao2024rabitq} bound $\sqrt{1-s^2} \le 1$, producing an additive linear interval $[\shat - w, \shat + w]$ that ignores the shrinking variance as $|s| \to 1$ and can exceed $[-1,1]$. Furthermore, production engines such as \texttt{RaBitQ-Library} hardcode a single internal confidence multiplier \texttt{kConstEpsilon=1.9} (a $\approx\!2.87\%$ one-sided spherical/Gaussian tail; as verified in Section~\ref{sec:eval}, this yields a distribution-independent $2.77\%$--$2.82\%$ empirical violation rate, slightly below $2.87\%$ due to $\sqrt{1-s^2}\le 1$). Achieving stricter violation rates ($\delta \in \{10^{-2}, 10^{-3}, 10^{-4}\}$) requires a larger quantile $\varepsilon_0$, which inflates additive linear rerank work substantially. Conversely, naively evaluating a square-root-based nonlinear bound on every scanned vector incurs CPU overhead in tight AVX-512 FastScan inner loops.
+In RaBitQ, the estimation error on the unit sphere $S^{D-1}$ scales as $\sqrt{1 - s^2}\tan\theta_B \cdot U$, where $s = \ip{\mathbf{o}}{\qvec} \in [-1,1]$ is the unknown true residual cosine, $\theta_B$ is the quantization angle, and $U$ is a zero-mean spherical coordinate. Gao and Long~\cite{gao2024rabitq} bound $\sqrt{1-s^2} \le 1$, producing an additive linear interval $[\shat - w, \shat + w]$ that ignores the shrinking variance as $|s| \to 1$ and can exceed $[-1,1]$. Furthermore, production engines such as \texttt{RaBitQ-Library} hardcode a single internal confidence multiplier \texttt{kConstEpsilon=1.9} (a $\approx\!2.87\%$ one-sided spherical/Gaussian tail; as verified in \hyperref[sec:eval]{Experimental Evaluation}, this yields a distribution-independent $2.77\%$--$2.82\%$ empirical violation rate, slightly below $2.87\%$ due to $\sqrt{1-s^2}\le 1$). Achieving stricter violation rates ($\delta \in \{10^{-2}, 10^{-3}, 10^{-4}\}$) requires a larger quantile $\varepsilon_0$, which inflates additive linear rerank work substantially. Conversely, naively evaluating a square-root-based nonlinear bound on every scanned vector incurs CPU overhead in tight AVX-512 FastScan inner loops.
 
 \paragraph{2. Anisotropy, modality gaps, and the IVF centering phase transition.}
 Real neural embeddings do not fill the unit sphere isotropically; sentence and document encoders concentrate inside narrow semantic cones~\cite{ethayarajh2019anisotropy,mu2018abtt} with cluster centroid norms $\|\muvec_k\| \in [0.52, 0.82]$, while multimodal encoders such as CLIP and Yandex Text2Image exhibit pronounced \emph{modality gaps}~\cite{liang2022modalitygap} between text queries and image centroids. Standard IVF-RaBitQ subtracts the centroid $\muvec_k$ from \emph{both} database vectors and queries ($\alpha{=}1$, residual query $\qvec - \muvec_k$). As we prove in Theorem~\ref{thm:cone-axis}, fixed $\alpha{=}1$ undergoes an exact phase transition: whenever
@@ -77,11 +81,11 @@ Rather than building another monolithic storage engine, we present \crname{}, a 
 
 \paragraph{Contributions.}
 \begin{itemize}[leftmargin=*,itemsep=2pt,topsep=3pt]
-  \item \textbf{Tight Exact-Tail \& Anisotropic Theory (\S\ref{sec:wilson}--\S\ref{sec:cone-axis}):} We establish Theorems~\ref{thm:wilson}--\ref{thm:pythagorean} and Corollary~\ref{cor:lut} covering 1-bit, progressive \texttt{1+1} bipolar Plane-1 ($\tau_z{=}0.98159883$), and $B$-bit Extended RaBitQ across \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$.
-  \item \textbf{Zero-Overhead Systems Integration (\S\ref{sec:systems}):} We introduce \emph{zero-LUT-rebuild shared-query factored $\astar$} (realizing exact $\astar$ across all \texttt{nprobe} clusters with one shared AVX-512 FastScan LUT and $0\,\text{B}$ extra metadata on Cosine/IP), a \emph{Theorem-1-certified Lazy Linear$\to$Wilson pre-filter} eliminating $\sim\!90\%$ of \texttt{sqrt} calls, and unsigned \texttt{u16} overflow-free FastScan up to $D{=}4096$.
-  \item \textbf{Machine-Checked Verification (\S\ref{sec:formal}):} All \textbf{61} theorems across \texttt{ConeRaBitQProof.lean} (24), \texttt{Asymmetric\allowbreak Lattice\allowbreak Proof.lean} (22), and \texttt{Golay\allowbreak Leech\allowbreak Cone\allowbreak Proof.lean} (15) are kernel-checked in Lean~4.36.0 (\texttt{Init}/\texttt{Std}-only, \texttt{0 sorryAx}) with 3 companion failing negative checks, factored Z3 \texttt{QF\_NRA} proofs, SymPy/SciPy tail verification, and bit-exact cross-ISA parity CI (MSVC, GCC~13.3, Clang~18.1, Python, WASM SIMD128, and CUDA \texttt{sm\_89}).
-  \item \textbf{Algebraic 24D GFNI-Golay/Leech, Progressive Split-Slab \texttt{2xGolay} \& \texttt{sm\_89} CUDA (\S\ref{sec:v3-golay}):} \crname{}~v3.0.0 introduces 5 zero-codebook 24D algebraic presets ($0.333$--$1.000$\,bpd) decoded on-the-fly via \texttt{vgf2p8affineqb} + \texttt{vpermb} (CPU) and 21-op \texttt{lop3.b32} (GPU), full 8-bit $q_{\max}{=}255$ AVX-512 butterfly LUT builders ($2.8$--$4.5\,\mu$s), and Theorem~\ref{thm:golay-progressive} Progressive Split-Slab \texttt{2xGolay}, evaluated across full \texttt{GIST-1M}, \texttt{OpenAI-1536d}, and \texttt{Text2Image-200K} on Ryzen~7 9800X3D and RTX~4070~Ti~SUPER.
-  \item \textbf{Three Real Hosts \& Four Regimes (\S\ref{sec:eval}):} Native AVX-512 evaluation on upstream \texttt{VectorDB-NTU/\allowbreak RaBitQ-Library}, head-to-head comparison against Meta \texttt{Faiss~1.16.1} on identical inverted lists across full \texttt{GIST-1M}, \texttt{Text2Image-200K}, and \texttt{OpenAI-1536d}, Haar-vs-fast transform coverage calibration, and a read-only case study across six real 768d RAG cones---including an explicit falsification boundary at $K{=}200$.
+  \item \textbf{Tight Exact-Tail \& Anisotropic Theory (\hyperref[sec:wilson]{Spherical--Wilson} and \hyperref[sec:cone-axis]{Cone-Axis $\alpha^*$}):} We establish Theorems~\ref{thm:wilson}--\ref{thm:pythagorean} and Corollary~\ref{cor:lut} covering 1-bit, progressive \texttt{1+1} bipolar Plane-1 ($\tau_z{=}0.98159883$), and $B$-bit Extended RaBitQ across \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$.
+  \item \textbf{Zero-Overhead Systems Integration (\hyperref[sec:systems]{Systems Architecture}):} We introduce \emph{zero-LUT-rebuild shared-query factored $\astar$} (realizing exact $\astar$ across all \texttt{nprobe} clusters with one shared AVX-512 FastScan LUT and $0\,\text{B}$ extra metadata on Cosine/IP), a \emph{Theorem-1-certified Lazy Linear$\to$Wilson pre-filter} eliminating $\sim\!90\%$ of \texttt{sqrt} calls, and unsigned \texttt{u16} overflow-free FastScan up to $D{=}4096$.
+  \item \textbf{Machine-Checked Verification (\hyperref[sec:formal]{Machine-Checked Verification}):} All \textbf{61} theorems across \texttt{Cone\allowbreak RaBitQ\allowbreak Proof.lean} (24), \texttt{Asymmetric\allowbreak Lattice\allowbreak Proof.lean} (22), and \texttt{Golay\allowbreak Leech\allowbreak Cone\allowbreak Proof.lean} (15) are kernel-checked in Lean~4.36.0 (\texttt{Init}/\texttt{Std}-only, \texttt{0 sorryAx}) with 3 companion failing negative checks, factored Z3 \texttt{QF\_NRA} proofs, SymPy/SciPy tail verification, and bit-exact cross-ISA parity CI (MSVC, GCC~13.3, Clang~18.1, Python, WASM SIMD128, and CUDA \texttt{sm\_89}).
+  \item \textbf{Algebraic 24D GFNI-Golay/Leech, Progressive Split-Slab \texttt{2xGolay} \& \texttt{sm\_89} CUDA (\hyperref[sec:v3-golay]{v3.0.0 GFNI-Golay/Leech}):} \crname{}~v3.0.0 introduces 5 zero-codebook 24D algebraic presets ($0.333$--$1.000$\,bpd) decoded on-the-fly via \texttt{vgf2p8affineqb} + \texttt{vpermb} (CPU) and 21-op \texttt{lop3.b32} (GPU), full 8-bit $q_{\max}{=}255$ AVX-512 butterfly LUT builders ($2.8$--$4.5\,\mu$s), and Theorem~\ref{thm:golay-progressive} Progressive Split-Slab \texttt{2xGolay}, evaluated across full \texttt{GIST-1M}, \texttt{OpenAI-1536d}, and \texttt{Text2Image-200K} on Ryzen~7 9800X3D and RTX~4070~Ti~SUPER.
+  \item \textbf{Three Real Hosts \& Four Regimes (\hyperref[sec:eval]{Experimental Evaluation}):} Native AVX-512 evaluation on upstream \texttt{VectorDB-NTU/\allowbreak RaBitQ-Library}, head-to-head comparison against Meta \texttt{Faiss~1.16.1} on identical inverted lists across full \texttt{GIST-1M}, \texttt{Text2Image-200K}, and \texttt{OpenAI-1536d}, Haar-vs-fast transform coverage calibration, and a read-only case study across six real 768d RAG cones---including an explicit falsification boundary at $K{=}200$.
 \end{itemize}
 
 \section{Preliminaries and Problem Formulation}
@@ -202,7 +206,10 @@ Then:
   (For degenerate $m_k^2 \le 10^{-12}$, totalizing to $\astar{=}0$, $\qperp{=}\qvec$, and query bias $q_{\mathrm{bias}} = \ip{\qvec}{\muvec_k}$ preserves exactness.)
   \item \textbf{Universal Variance Dominance:} Because $\mathrm{Var}(\widehat{\ip{\rvec_i}{\qvec - \alpha\muvec_k}}) \propto r_i^2 \norm{\qvec - \alpha\muvec_k}_2^2 \tan^2\theta_B / (D{-}1)$, the choice $\alpha = \astar$ uniquely minimizes quantization MSE over all $\alpha \in \R$:
   \begin{equation}
-    \norm{\qperp}_2^2 = \min_{\alpha \in \R} \norm{\qvec - \alpha\muvec_k}_2^2 \le \min\!\big(\norm{\qvec}_2^2,\ \norm{\qvec - \muvec_k}_2^2\big).
+  \begin{aligned}
+    \norm{\qperp}_2^2 &= \min_{\alpha \in \R} \norm{\qvec - \alpha\muvec_k}_2^2 \\
+    &\le \min\!\big(\norm{\qvec}_2^2,\ \norm{\qvec - \muvec_k}_2^2\big).
+  \end{aligned}
   \end{equation}
   \item \textbf{Exact IVF Phase Transition:} Standard IVF double-sided centering ($\alpha{=}1$) strictly degrades quantization variance relative to single-sided centering ($\alpha{=}0$) if and only if
   \begin{equation}
@@ -238,9 +245,11 @@ Translating Theorems~\ref{thm:wilson}--\ref{thm:cone-axis} into production AVX-5
 A naive implementation of Theorem~\ref{thm:cone-axis} in multi-cluster IVF search would rotate $\qperp^{(k)} = \qvec - \astar_k \muvec_k$ and rebuild a fresh FastScan nibble LUT for each of the \texttt{nprobe} probed clusters, adding $O(\texttt{nprobe} \cdot D\log D)$ query overhead. Instead, by linearity of the quantized inner-product estimator $s_i \ip{\ohat_i}{\cdot}$ (where $s_i = r_i / c_B$):
 \begin{equation}
   \label{eq:factored-astar}
+\begin{aligned}
   s_i \ip{\ohat_i}{\qvec{-}\astar_k \muvec_k}
-  = \underbrace{s_i \ip{\ohat_i}{\qvec}}_{\text{shared LUT on } P\qvec}
-  - \astar_k \underbrace{s_i \ip{\ohat_i}{\muvec_k}}_{\text{precomp.\ } c_{\text{est},i}}.
+  &= \underbrace{s_i \ip{\ohat_i}{\qvec}}_{\text{shared LUT on } P\qvec} \\
+  &\quad - \astar_k \underbrace{s_i \ip{\ohat_i}{\muvec_k}}_{\text{precomp.\ } c_{\text{est},i}}.
+\end{aligned}
 \end{equation}
 Defining $\beta_i \coloneqq b_i - c_{\text{est},i}$ at index build time gives the exact factored reconstruction:
 \begin{equation}
@@ -260,7 +269,7 @@ Evaluating the square root in Eq.~\eqref{eq:wilson-roots} across all $50\text{K}
 \]
 Consequently, Algorithm~\ref{alg:lazy-wilson} first tests the branchless \texttt{float32} linear gate $\mathrm{LB}_{\mathrm{lin}}(i) < \tau_K$. On typical IVF queries, $\sim\!88\%$--$95\%$ of scanned vectors are immediately rejected with \textbf{zero \texttt{sqrt} calls}; \texttt{spherical\_wilson\_upper\_bound} is invoked \emph{only} on linear survivors to prune the remaining false positives before costly full-precision \texttt{float32} reranking. This yields bit-identical rerank sets and recall while turning pruning savings directly into net QPS speedups.
 
-\begin{algorithm}[t]
+\begin{algorithm*}[t]
 \caption{Shared-Query Factored $\alpha^*$ + Lazy Linear$\to$Wilson Scan}
 \label{alg:lazy-wilson}
 \footnotesize
@@ -286,10 +295,10 @@ Consequently, Algorithm~\ref{alg:lazy-wilson} first tests the branchless \texttt
   \EndFor
 \EndFor
 \end{algorithmic}
-\end{algorithm}
+\end{algorithm*}
 
 \subsection{Unsigned \texttt{u16} FastScan, Rotators, and \texttt{1+1} Plane-1}
-Our standalone header-only C++20 core (\texttt{include/cone\_rabitq/}) implements:
+Our standalone header-only C++20 core (\texttt{include/\allowbreak cone\_\allowbreak rabitq/}) implements:
 \begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
   \item \textbf{Overflow-Free \texttt{LUT6} FastScan up to $D{=}4096$:} Each 4-dim nibble group quantizes to 6-bit unsigned entries in $[0,63]$; summing 4 groups per \texttt{u8} super-group stays $\le 252 \le 255$, and widening into \emph{unsigned} \texttt{uint16\_t} accumulators (rather than signed \texttt{int16\_t}) prevents overflow up to $D{=}4096$ ($256 \times 252 = 64{,}512 \le 65{,}535$, covering \texttt{OpenAI-3072d}).
   \item \textbf{Pluggable Orthogonal Rotators:} Exact Mezzadri QR \texttt{Haar}~\cite{mezzadri2007haar}, padded power-of-2 \texttt{PaddedFht} (arbitrary $D$), and zero-padding \texttt{Wht3Mix3} for $D{=}3\cdot 2^k$ (\texttt{384}, \texttt{768}, \texttt{1536}, \texttt{3072}).
@@ -306,12 +315,13 @@ To guarantee mathematical soundness across both the paper and compiled SIMD runt
   \item \textbf{3-Way Bit-Exact Parity CI:} Every test run asserts \texttt{0.0f} bit-exact equivalence across C++20 \texttt{AVX-512}, \texttt{AVX2}, IEEE-754 scalar (compiled with \texttt{-ffp-contract=off} / \texttt{/fp:precise} under both GCC~13.3 and MSVC~19.44), Python \texttt{nanobind}, and JS/WASM SIMD128 across $D \in \{384, 768, 960, 3072, 4096\}$, including an explicit unsigned \texttt{u16} saturation test at $D{=}4096$.
 \end{enumerate}
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \caption{Summary of all \textbf{61} Lean~4.36.0 (\texttt{Init}/\texttt{Std}-only, \texttt{0 sorryAx}, 3 failing negative gates) kernel certificates across \texttt{proofs/lean/}.}
 \label{tab:lean-map}
 \footnotesize
-\begin{tabular}{@{}lp{0.73\textwidth}@{}}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lp{0.76\textwidth}@{}}
 \toprule
 \jdheadrow \textsf{\textbf{Result}} & \textsf{\textbf{Lean~4 Kernel Theorem(s)}} \\
 \midrule
@@ -323,8 +333,9 @@ Rotators (12) & \texttt{h12\_hsw\_*}, \texttt{c10\_gf9\_*}, \texttt{h20\_paley2\
 Asym.\ Lattice (22) & \texttt{AsymmetricLatticeProof.lean} (BMW, Belnap \texttt{HBL1}, $T_0$, SiftMax) \\
 Thm.~\ref{thm:golay-progressive} (15) & \texttt{GolayLeechConeProof.lean} ($\mathcal{G}_{24}$/$\Lambda_{24}$ norm lattice, sextet LUT, progressive exactness, \texttt{u16} overflow safety, Bonferroni $\delta/2{+}\delta/2$) \\
 \bottomrule
-\end{tabular}
-\end{table}
+\end{tabular}%
+}
+\end{table*}
 
 \section{Experimental Evaluation}
 \label{sec:eval}
@@ -333,7 +344,7 @@ Thm.~\ref{thm:golay-progressive} (15) & \texttt{GolayLeechConeProof.lean} ($\mat
 All Linux native C++20 AVX-512 and Faiss experiments execute on an AMD Ryzen~7 9800X3D (Zen~5, full AVX-512 \texttt{F/BW/VL/VNNI/VPOPCNTDQ}, Ubuntu WSL2, GCC~13.3 \texttt{-O3 -march=native -ffp-contract=off}) strictly single-threaded during query search, reporting the median of 3 warmup-preceded runs. We evaluate four complementary regimes:
 \begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
   \item \textbf{Text2Image-200K}~\cite{simhadri2022bigann} ($200\text{K} \times 200\text{d}$, 1,000 queries, 512 clusters, \textsc{Cosine}, mean $\norm{\muvec_k}{=}0.674$): cross-modal image--text retrieval with severe modality gap (\textbf{46.4\%} out-of-cone clusters at \texttt{nprobe=32}).
-  \item \textbf{OpenAI-1536d-100K} ($100\text{K} \times 1536\text{d}$ \texttt{text-embedding-3-large}, 500 queries, 256 clusters, \textsc{Cosine}, mean $\norm{\muvec_k}{=}0.522$): high-dimensional anisotropic text embeddings (\textbf{28.1\%} out-of-cone at \texttt{nprobe=32}).
+  \item \textbf{OpenAI-1536d-100K} ($100\text{K} \times 1536\text{d}$ \texttt{text-\allowbreak embedding-\allowbreak 3-large}, 500 queries, 256 clusters, \textsc{Cosine}, mean $\norm{\muvec_k}{=}0.522$): high-dimensional anisotropic text embeddings (\textbf{28.1\%} out-of-cone at \texttt{nprobe=32}).
   \item \textbf{GIST-1M}~\cite{aumuller2020annbench} ($1{,}000{,}000 \times 960\text{d}$, 1,000 queries, 1,024 clusters, unnormalized $L_2$, mean $\norm{\muvec_k}{=}2.596$): standard 1M-scale Euclidean benchmark with non-unit norms.
   \item \textbf{Multi-Cone 768d RAG Case Study} (six real \texttt{embeddinggemma-2} domain SQLite cones, strictly read-only, $\norm{\muvec_k} \in [0.794, 0.819]$): narrow-cone RAG retrieval, progressive \texttt{1+1} Plane-1, Theorem~\ref{thm:pythagorean} splits, and an honest falsified $K{=}200$ flat-hybrid regime.
 \end{enumerate}
@@ -408,7 +419,7 @@ Version~2.0.0 extends \crname{} in two orthogonal directions while preserving 10
 \begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
   \item \textbf{\texttt{SphereScan} Sub-1-Bit Antipodal Codebooks (\texttt{spherescan\_codebooks.hpp}):} Replaces scalar coordinate sign bits with 1-byte per-$d$-dimensional subspace antipodal spherical codebooks (7-bit line index $+ 1$-bit sign) compatible with AVX-512 FastScan lookup tables and Theorem~\ref{thm:wilson} pruning. In particular, \texttt{SphereScan-16D-NR16-0.5b} realizes the exact algebraic Kerdock $K(4)$ (Nordstrom--Robinson $N_{16}$) 8-coset Sylvester $H_{16}$ codebook at \textbf{0.50\,bpd} with zero-multiply FWHT16 encoding and LUT construction, alongside \texttt{12D-Lloyd-0.67b} (zero padding via our 52-add $H_{12}$ Kronecker--Hadamard rotator), \texttt{8D-Lloyd/Remez-1.0b}, and \texttt{24D-Lloyd-0.33b}. On \texttt{OpenAI-1536d-100K} (AVX-512, $\delta{=}10^{-3}$, $K{=}10$, \texttt{results/openai1536\_ivf\_track4.json}):
     \begin{itemize}[leftmargin=*,itemsep=0pt,topsep=1pt]
-      \item \textbf{IVF (\texttt{nprobe=64}, $97.96\%$ Recall@10):} \texttt{SphereScan-16D-NR16-0.5b} cuts code memory $1.92\times$ ($19.03 \to 9.88$\,MiB) while boosting throughput $+37.2\%$ over 1-bit \crname{} ($5{,}380 \to 7{,}382$\,QPS, empirical LB violation $0.00016$); \texttt{SphereScan-8D-Lloyd-1.0b(8b)} cuts reranks $-44.8\%$ ($238.1 \to 131.5$) at $6{,}516$\,QPS ($+21.1\%$).
+      \item \textbf{IVF (\texttt{nprobe=64}, $97.96\%$ R@10):} \texttt{SphereScan-\allowbreak 16D-\allowbreak NR16-\allowbreak 0.5b} cuts code memory $1.92\times$ ($19.03 \to 9.88$\,MiB) while boosting throughput $+37.2\%$ over 1-bit \crname{} ($5{,}380 \to 7{,}382$\,QPS, empirical LB violation $0.00016$); \texttt{SphereScan-\allowbreak 8D-\allowbreak Lloyd-\allowbreak 1.0b(8b)} cuts reranks $-44.8\%$ ($238.1 \to 131.5$) at $6{,}516$\,QPS ($+21.1\%$).
       \item \textbf{HNSW (\texttt{ef=48}, \texttt{rerank\_k=32}, neighbor-block layout):} \texttt{SphereScan-16D-NR16-0.5b} reaches \textbf{16,987\,QPS} ($2.58\times$ exact FP32 HNSW at $91.80\%$ R@10), while \texttt{12D-Lloyd-0.67b} hits \textbf{10,846\,QPS} at $97.30\%$ R@10 (\texttt{ef=80}) vs.\ $3{,}655$\,QPS for FP32 HNSW ($96.82\%$ R@10)---a \textbf{2.97$\times$ speedup at higher recall}.
     \end{itemize}
   \item \textbf{Expanded Formal Verification (46 Lean~4.36.0 Theorems + 2 Negative Gates):} \texttt{ConeRaBitQProof.lean} now certifies 24 theorems (adding 12 kernel proofs for the 52-add $H_{12}$, 51-op $C_{10}$, 142-op $H_{20}$ butterflies and exact $-1/3$ \texttt{Mix3} spectral leak), while \texttt{AsymmetricLatticeProof.lean} adds 22 standalone \texttt{Init}-only theorems covering asymmetric order-margin gain, Block-Max WAND \& lazy negation safety, arbitrary-depth thermometer bit-slice exactness, contrapositive dual-closed Belnap 4-valued bit-lattices, fixed-weight $T_0$ quasi-metrics (with an explicit L1-normalized triangle-inequality counterexample), quantization Lipschitz bounds, SiftMax Lemma~4.1 Cauchy--Schwarz propagation, and joint 4-channel branch-and-bound pruning.
@@ -440,10 +451,10 @@ Let $m_1, m_2 \in \mathbb{F}_2^{12}$ with $\mathbf{c}(m) = (-1)^{G m} \in \{\pm 
 \end{enumerate}
 \end{theorem}
 
-All 15 algebraic, norm-lattice, overflow, sextet-LUT, and Bonferroni soundness theorems behind Theorem~\ref{thm:golay-progressive} are machine-checked in \texttt{proofs/lean/GolayLeechConeProof.lean} (\texttt{0 sorryAx}), backed by 3 failing negative gates in \texttt{GolayLeechConeNeg.lean} and Z3 \texttt{QF\_NRA} proofs, bringing \crname{} to \textbf{61 Lean~4.36.0 kernel theorems}.
+All 15 algebraic, norm-lattice, overflow, sextet-LUT, and Bonferroni soundness theorems behind Theorem~\ref{thm:golay-progressive} are machine-checked in \texttt{proofs/\allowbreak lean/\allowbreak GolayLeech\allowbreak ConeProof.lean} (\texttt{0 sorryAx}), backed by 3 failing negative gates in \texttt{GolayLeech\allowbreak ConeNeg.lean} and Z3 \texttt{QF\_NRA} proofs, bringing \crname{} to \textbf{61 Lean~4.36.0 kernel theorems}.
 
-\paragraph{Zero-SDK \texttt{sm\_89} CUDA \texttt{lop3.b32} Engine.}
-\texttt{cuda/cone\_golay\_sm89.cu} compiles at runtime via \texttt{nvrtc64\_130\_0.dll} (zero CUDA SDK headers required), synthesizing all 12 Golay parity bits per 24D block in registers via a 21-operation \texttt{lop3.b32} circuit (verified $0/4{,}096$ mismatches against $\mathcal{G}_{24}$) with $\le 32$\,KiB shared-memory FP16 nibble LUTs supporting arbitrary $D \le 1536$, including a fused GPU Progressive Stage-1 compaction + Stage-2 refinement pipeline.
+\paragraph{Zero-SDK \texttt{sm\_89} CUDA Engine.}
+\texttt{cuda/\allowbreak cone\_golay\_\allowbreak sm89.cu} compiles at runtime via \texttt{nvrtc64\_\allowbreak 130\_0.dll} (zero CUDA SDK headers required), synthesizing all 12 Golay parity bits per 24D block in registers via a 21-operation \texttt{lop3.b32} circuit (verified $0/4{,}096$ mismatches against $\mathcal{G}_{24}$) with $\le 32$\,KiB shared-memory FP16 nibble LUTs supporting arbitrary $D \le 1536$, including a fused GPU Progressive Stage-1 compaction + Stage-2 refinement pipeline.
 
 \tabGolayIvfSummary
 \tabGolayCudaSummary
@@ -458,8 +469,8 @@ All 15 algebraic, norm-lattice, overflow, sextet-LUT, and Bonferroni soundness t
 \paragraph{Empirical Takeaways \& Honest Regime Boundaries (Tables~\ref{tab:v3-golay-ivf}--\ref{tab:v3-golay-cuda}, Fig.~\ref{fig:v3-golay}).}
 All 90 CPU method$\times$\texttt{nprobe} configurations achieve empirical lower-bound violation rates $\le 0.0005 < \delta{=}0.0010$ across $100{,}000$ real pairs:
 \begin{itemize}[leftmargin=*,itemsep=1pt,topsep=2pt]
-  \item \textbf{L3 V-Cache Dominance on \texttt{GIST-1M} ($1\text{M}{\times}960\text{d}$, $L_2$):} While $1.0$\,bpd baselines spill $118.5$\,MiB past the 9800X3D's $96$\,MiB L3 V-Cache, \texttt{GFNI-Leech-Shape3-0.75b} fits in $88.9$\,MiB and takes \textbf{\#1 QPS overall at \texttt{np=64}} ($1{,}887$\,QPS, $+70.2\%$ vs.\ \texttt{Cone-RaBitQ-1b}, $0.0000$ LBviol). \texttt{GFNI-2xGolay-1.00b} achieves the \textbf{lowest exact reranks of all 10 methods} ($408.0/438.0/453.4$, $-14.8\%$ vs.\ \texttt{SphereScan-8D}, $-74.5\%$ vs.\ \texttt{Cone-RaBitQ-1b}). At high recall (\texttt{np=128}, $99.56\%$ R@10), \texttt{Progressive-2xGolay}'s $59.2$\,MiB L3-resident Stage-1 slab hits \textbf{1,183\,QPS}, beating every $1.0$\,bpd method ($+13.0\%$ vs.\ \texttt{SphereScan-8D}, $+19.5\%$ vs.\ \texttt{GFNI-2xGolay}, $+51.0\%$ vs.\ \texttt{Cone-RaBitQ-1b}) while retaining fewer reranks ($487.3$) than \texttt{SphereScan-8D} ($531.9$).
-  \item \textbf{High-Dimensional Cosine (\texttt{OpenAI-1536d}):} \texttt{GFNI-2xGolay} sets the lowest reranks ($135.0$--$139.9$, $0.0000$--$0.0001$ LBviol) at $11{,}493$\,QPS (\texttt{np=16}, $+20.2\%$ vs.\ 1-bit); \texttt{GFNI-Golay-G24} beats \texttt{SphereScan-16D-NR16} reranks ($229.8$--$246.6$ vs.\ $249.5$--$269.5$, $-8.5\%$) at identical $0.50$\,bpd with 0\,B learned codebook; and \texttt{Progressive-2xGolay} beats \texttt{GFNI-2xGolay} by $+18.2\%$ QPS at \texttt{np=64} ($6{,}317$ vs.\ $5{,}345$\,QPS).
+  \item \textbf{L3 V-Cache Dominance on \texttt{GIST-1M} ($1\text{M}{\times}960\text{d}$, $L_2$):} While $1.0$\,bpd baselines spill $118.5$\,MiB past the 9800X3D's $96$\,MiB L3 V-Cache, \texttt{GFNI-\allowbreak Leech-\allowbreak Shape3-\allowbreak 0.75b} fits in $88.9$\,MiB and takes \textbf{\#1 QPS overall at \texttt{np=64}} ($1{,}887$\,QPS, $+70.2\%$ vs.\ \texttt{Cone-\allowbreak RaBitQ-\allowbreak 1b}, $0.0000$ LBviol). \texttt{GFNI-\allowbreak 2xGolay-\allowbreak 1.00b} achieves the \textbf{lowest exact reranks of all 10 methods} ($408.0/438.0/453.4$, $-14.8\%$ vs.\ \texttt{SphereScan-\allowbreak 8D}, $-74.5\%$ vs.\ \texttt{Cone-\allowbreak RaBitQ-\allowbreak 1b}). At high recall (\texttt{np=128}, $99.56\%$ R@10), \texttt{Progressive-\allowbreak 2xGolay}'s $59.2$\,MiB L3-resident Stage-1 slab hits \textbf{1,183\,QPS}, beating every $1.0$\,bpd method ($+13.0\%$ vs.\ \texttt{SphereScan-\allowbreak 8D}, $+19.5\%$ vs.\ \texttt{GFNI-\allowbreak 2xGolay}, $+51.0\%$ vs.\ \texttt{Cone-\allowbreak RaBitQ-\allowbreak 1b}) while retaining fewer reranks ($487.3$) than \texttt{SphereScan-\allowbreak 8D} ($531.9$).
+  \item \textbf{High-Dim.\ Cosine (\texttt{OpenAI-\allowbreak 1536d}):} \texttt{GFNI-\allowbreak 2xGolay} sets the lowest reranks ($135.0$--$139.9$, $0.0000$--$0.0001$ LBviol) at $11{,}493$\,QPS (\texttt{np=16}, $+20.2\%$ vs.\ 1-bit); \texttt{GFNI-\allowbreak Golay-\allowbreak G24} beats \texttt{SphereScan-\allowbreak 16D-\allowbreak NR16} reranks ($229.8$--$246.6$ vs.\ $249.5$--$269.5$, $-8.5\%$) at identical $0.50$\,bpd with 0\,B learned codebook; and \texttt{Progressive-\allowbreak 2xGolay} beats \texttt{GFNI-\allowbreak 2xGolay} by $+18.2\%$ QPS at \texttt{np=64} ($6{,}317$ vs.\ $5{,}345$\,QPS).
   \item \textbf{GPU \texttt{sm\_89} Full-Scan Scaling:} On full \texttt{GIST-1M} (Cold-L2), \texttt{GFNI-G8-0.333b} reaches \textbf{8.49\,Bvecs/s} ($0.118$\,ms, \textbf{57.6$\times$} FP16-Dense, $2.05\times$ \texttt{Cone-RaBitQ-1.0b}); \texttt{GFNI-G24-0.500b} hits $6.03$\,Bvecs/s ($40.9\times$); and \texttt{Progressive-2xGolay} ($0.201$\,ms, $4.98$\,Bvecs/s) beats both \texttt{Cone-RaBitQ-1.0b} ($0.242$\,ms, $+20.4\%$) and full \texttt{2xGolay} ($0.264$\,ms, $+31.3\%$) with exact 1.0\,bpd survivor refinement.
 \end{itemize}
 
@@ -486,9 +497,6 @@ Machine-checked proofs in Lean~4~\cite{moura2021lean4} and SMT verification in Z
 
 We introduced \crname{}, unifying exact-tail Spherical--Wilson error bounds (\texttt{spherical\_wilson}), query-adaptive orthogonal cone-axis projection (\texttt{cone\_axis}), \texttt{SphereScan} sub-1-bit antipodal codebooks, and (\textbf{v3.0.0}) zero-codebook algebraic 24D \texttt{GFNI-Golay/Leech} codecs with Progressive Split-Slab \texttt{2xGolay} across \textsc{Cosine}, \textsc{IP}, and unnormalized $L_2$. Paired with zero-LUT-rebuild factored $\astar$ scoring, Theorem-1-certified Lazy Linear$\to$Wilson pre-filtering, AVX-512+GFNI+VBMI 8-bit butterfly LUTs, and zero-SDK \texttt{sm\_89} CUDA \texttt{lop3.b32} kernels, \crname{} simultaneously cuts exact reranks by up to $74.5\%$ vs.\ 1-bit RaBitQ ($5.43\times$ over Meta \texttt{Faiss~1.16.1}), unlocks L3 V-Cache-resident $1\text{M}$-vector throughput on Ryzen~7 9800X3D and up to $8.49$\,Bvecs/s ($57.6\times$ FP16-Dense) on RTX~4070~Ti~SUPER, and provides 61 machine-checked Lean~4.36.0 + Z3 formal certificates with bit-exact cross-ISA parity. An MIT-licensed open-source implementation reproducing every theorem, figure, and table is available at \url{https://github.com/inSeas0n/Cone-RaBitQ}.
 
-\paragraph{Acknowledgments \& Affiliation Disclaimer.}
-This work made use of \textbf{Gemini 4 Neon xHigh} AI assistance for C++20/Python/WASM implementation drafting, Lean~4 and Z3 formal proof scripting, benchmark harness automation, and manuscript editing. All mathematical statements, formal kernel checks, experimental protocols, and reported empirical results were independently verified and remain the sole responsibility of the human author. This work is independent research by Jordan~D.\ Endres and is not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, or Alphabet Inc. Any references to Gemini or Google products denote third-party tools used or evaluated; all trademarks belong to their respective owners.
-
 \appendix
 \section{Proof Sketches}
 \label{app:proofs}
@@ -509,8 +517,11 @@ Hence real roots $s_\pm(\shat,w)$ exist and bracket $s$. Containment $s_+(\shat,
 \begin{proof}[Proof Sketch of Theorem~\ref{thm:cone-axis}]
 For any $\alpha \in \R$, completing the square gives
 \[
+\begin{aligned}
   \norm{\qvec - \alpha\muvec_k}^2
-  = \norm{\qvec - \astar\muvec_k}^2 + (\alpha - \astar)^2\norm{\muvec_k}^2,
+  &= \norm{\qvec - \astar\muvec_k}^2 \\
+  &\quad + (\alpha - \astar)^2\norm{\muvec_k}^2,
+\end{aligned}
 \]
 since $\ip{\qvec - \astar\muvec_k}{\muvec_k} = \ip{\qvec}{\muvec_k} - \frac{\ip{\qvec}{\muvec_k}}{\norm{\muvec_k}^2}\norm{\muvec_k}^2 = 0$. Hence $\astar$ is the unique global minimizer. Setting $\alpha{=}1$ vs.\ $\alpha{=}0$ gives $\norm{\qvec - \muvec_k}^2 - \norm{\qvec}^2 = \norm{\muvec_k}^2 - 2\ip{\qvec}{\muvec_k} > 0 \iff 2\ip{\qvec}{\muvec_k} < \norm{\muvec_k}^2$. Expanding $\ip{\rvec_i}{\qperp} + \astar b_i = \ip{\xvec_i - \muvec_k}{\qvec - \astar\muvec_k} + \astar\ip{\xvec_i}{\muvec_k} = \ip{\xvec_i}{\qvec} - (\ip{\qvec}{\muvec_k} - \astar\norm{\muvec_k}^2) = \ip{\xvec_i}{\qvec}$ proves Eq.~\eqref{eq:exact-ip}, and substituting into $\norm{\xvec_i-\qvec}^2 = \norm{\xvec_i}^2+\norm{\qvec}^2-2\ip{\xvec_i}{\qvec}$ yields Eq.~\eqref{eq:exact-l2}.
 \end{proof}
@@ -519,7 +530,23 @@ since $\ip{\qvec - \astar\muvec_k}{\muvec_k} = \ip{\qvec}{\muvec_k} - \frac{\ip{
 Within sub-cone $j$, write $\xvec - \muvec_k = (\xvec - \muvec_j) + (\muvec_j - \muvec_k)$. Taking conditional expectation eliminates the cross term $2\ip{\E[\xvec \mid j] - \muvec_j}{\muvec_j - \muvec_k} = 0$, leaving $\E[\norm{\xvec-\muvec_k}^2 \mid j] = \E[\norm{\xvec-\muvec_j}^2 \mid j] + \norm{\muvec_j - \muvec_k}^2$. Averaging with weights $w_j$ yields the exact identity.
 \end{proof}
 
-{\small
+\begin{naturemethods}
+\begin{jdreportingcard}
+  \jdreportrow{Hardware}{Ryzen~7 9800X3D (AVX-512+GFNI+VBMI, 96~MiB L3) \& RTX~4070~Ti~SUPER (\texttt{sm\_89}).}
+  \jdreportrow{Protocol}{Single-threaded interleaved IVF (median of 3 rounds, $100{,}000$-pair LB audit); 25-run Cold-L2 GPU.}
+  \jdreportrow{Formal Proofs}{61 pure \texttt{Init}/\texttt{Std} Lean~4.36.0 theorems + 3 failing negative gates + Z3 \texttt{QF\_NRA}.}
+  \jdreportrow{Parity Gates}{\texttt{0.0f} bit-exact across AVX-512, AVX2, scalar, Python, WASM SIMD128, and CUDA \texttt{sm\_89}.}
+\end{jdreportingcard}
+
+\natavail{Code and formal artifact availability}{All header-only C++20 SIMD kernels, zero-SDK CUDA \texttt{sm\_89} NVRTC kernels, Python \texttt{nanobind} and JS/WASM SIMD128 bindings, 61 Lean~4.36.0 theorems + 3 negative gates, Z3/SymPy proofs, and benchmark harnesses are archived at \url{https://github.com/inSeas0n/Cone-RaBitQ} (Zenodo DOI \href{https://doi.org/10.5281/zenodo.25184750}{10.5281/zenodo.25184750}).}
+
+\natavail{Data and licensing}{Public datasets (\texttt{GIST-1M}, \texttt{Text2Image-200K}, \texttt{OpenAI-1536d-100K}) and six read-only 768d \texttt{embeddinggemma-2} RAG cones are evaluated on identical shared IVF lists. Source code is MIT-licensed, benchmark tables and certificates are CC0-1.0, and this manuscript is CC-BY-4.0.}
+
+\natavail{AI assistance and affiliation disclaimer}{\textbf{Gemini~4 Neon~xHigh} assisted with C++20/Python/WASM/CUDA implementation drafting, Lean~4 and Z3 formal proof scripting, benchmark harness automation, and manuscript editing. All mathematical statements, formal kernel checks, experimental protocols, and reported empirical results were independently verified and remain the sole responsibility of the human author. This work is independent research by Jordan~D.\ Endres and is not affiliated with, endorsed by, sponsored by, or officially connected to Google LLC, Google DeepMind, Alphabet Inc., or Springer Nature / Nature Portfolio. This manuscript is a self-published independent preprint; any references to Gemini or Google products denote third-party tools used or evaluated, and all trademarks belong to their respective owners.}
+\end{naturemethods}
+
+\balance
+{\footnotesize
 \bibliographystyle{abbrv}
 \bibliography{references}
 }

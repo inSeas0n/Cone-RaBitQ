@@ -43,8 +43,9 @@ GIST-1M ($1\text{M}\!\times\!960$, $L_2$) & 64 & $10^{-2}$ & 238.3 & \textbf{223
 \centering
 \caption{Head-to-head comparison against Meta \texttt{Faiss 1.16.1} \texttt{IndexIVFRaBitQFastScan} + \texttt{IndexRefineFlat} sharing 100\% identical coarse centroids, inverted lists, and full query sets ($K{=}10$).}
 \label{tab:faiss-comparison}
-\setlength{\tabcolsep}{7.5pt}
+\setlength{\tabcolsep}{3.5pt}
 \footnotesize
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 \jdheadrow \textsf{\textbf{Dataset (\texttt{np})}} & \textsf{\textbf{Faiss ($k_f$)}} & \textsf{\textbf{F.\ R@10}} & \textsf{\textbf{CR RR}} & \textsf{\textbf{CR R@10}} & \textsf{\textbf{Factor}} \\
@@ -56,7 +57,8 @@ Text2Image (16) & 640 (64) & 88.99\% & \textbf{549.5} & \textbf{90.32\%} & \text
 Text2Image (32) & 640 (64) & 92.82\% & \textbf{650.2} & \textbf{94.66\%} & \textbf{+1.84\,pp} \\
 OpenAI-1536 (32) & 80 (8) & 95.22\% & \textbf{61.3} & \textbf{95.22\%} & \textbf{1.31$\times$} \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 }
 
@@ -89,8 +91,9 @@ Cone-F (Physics/Ctrl) (3,157) & 0.794 & \textbf{2.67$\times$} & 40.6 & \textbf{3
 \centering
 \caption{Haar vs.\ structured fast transform empirical tail coverage at $D{=}768$ ($131{,}072$ vector--query pairs per row, $\|\mu\|{=}0.800$). Both \texttt{PaddedFht} and zero-padding \texttt{Wht3Mix3} track nominal Haar $\delta$ within sampling variance.}
 \label{tab:haar-calibration}
-\setlength{\tabcolsep}{8.0pt}
+\setlength{\tabcolsep}{4.0pt}
 \footnotesize
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 \jdheadrow \textsf{\textbf{Rotator ($D_{\mathrm{eff}}$)}} & \textsf{\textbf{$\delta=10^{-2}$}} & \textsf{\textbf{$\delta=10^{-3}$}} & \textsf{\textbf{$\delta=10^{-4}$}} & \textsf{\textbf{Width Ratio}} \\
@@ -99,6 +102,7 @@ Cone-F (Physics/Ctrl) (3,157) & 0.794 & \textbf{2.67$\times$} & 40.6 & \textbf{3
 \texttt{PaddedFht} (1024) & 0.01025 & 0.00100 & 0.000076 & 0.9953 \\
 \texttt{Wht3Mix3} (768) & 0.01012 & 0.00099 & 0.000107 & 0.9939 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table}
 }

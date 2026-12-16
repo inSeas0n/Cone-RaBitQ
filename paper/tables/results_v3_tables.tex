@@ -28,12 +28,13 @@
 }
 
 \newcommand{\tabGolayCudaSummary}{%
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \caption{Quiescent RTX~4070~Ti~SUPER (\texttt{sm\_89}, zero-SDK NVRTC 13.0 \texttt{lop3.b32}) Cold-L2 ($128$\,MiB flush) full-scan throughput on real encoded embeddings (median of 25 runs).}
 \label{tab:v3-golay-cuda}
 \setlength{\tabcolsep}{7pt}
 \footnotesize
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}l|rr|rr|rr@{}}
 \toprule
 \jdheadrow & \multicolumn{2}{c|}{\textsf{\textbf{GIST-1M}} ($1\text{M}{\times}960\text{d}$)} & \multicolumn{2}{c|}{\textsf{\textbf{OpenAI-1536d}} ($100\text{K}{\times}1536\text{d}$)} & \multicolumn{2}{c}{\textsf{\textbf{T2I-200K}} ($200\text{K}{\times}200\text{d}$)} \\
@@ -48,6 +49,7 @@
 \texttt{GFNI-2xGolay-1.0b} & 0.264 & 3.79 & 0.056 & 1.78 & 0.035 & 5.74 \\
 \texttt{Prog-2xGolay (2\%)} & 0.201 & 4.98 & 0.060 & 1.66 & 0.037 & 5.43 \\
 \bottomrule
-\end{tabular}
-\end{table}%
+\end{tabular}%
+}
+\end{table*}%
 }
