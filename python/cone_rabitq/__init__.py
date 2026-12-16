@@ -50,6 +50,7 @@ from cone_rabitq._cone_rabitq_ext import (
     spherescan_preset_info,
     twogolay_block_norm_sq,
 )
+from cone_rabitq.index import IndexConeRaBitQ
 
 __version__ = "3.0.0"
 
@@ -64,6 +65,7 @@ __all__ = [
     "WILSON_U_768_1E3",
     "WILSON_U_768_1E4",
     "GolayLeechPreset",
+    "IndexConeRaBitQ",
     "Metric",
     "Rotator",
     "RotatorKind",
