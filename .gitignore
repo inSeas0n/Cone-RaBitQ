@@ -36,3 +36,10 @@ paper/*.log
 paper/*.out
 paper/*.synctex.gz
 paper/*.toc
+
+# Lean 4 / Lake build artifacts
+*.olean
+*.ilean
+*.trace
+.lake/
+proofs/lean/.lake/

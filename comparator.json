@@ -1,0 +1,68 @@
+{
+  "schema_version": "palomar-comparator-v1",
+  "challenge_module": "Challenge",
+  "solution_module": "ConeRaBitQ",
+  "theorem_names": [
+    "radicand_nonneg",
+    "strict_width_dominance",
+    "alpha_star_global_opt",
+    "ivf_phase_transition_iff",
+    "l2_alpha_star_exact",
+    "pythagorean_subcone_variance_identity",
+    "wilson_lut_perturbation_sound",
+    "h12_hsw_orthogonality",
+    "wht3_mix3_two_round_anisotropy",
+    "h20_paley2_orthogonality",
+    "order_margin_eq_l1_sub_gain",
+    "bmw_negation_safe_ub",
+    "thermometer_order_margin_exact",
+    "contrapositive_belnap_closure_consistent",
+    "fixed_weight_order_margin_quasimetric",
+    "query_l1_norm_breaks_triangle_ineq",
+    "order_margin_quant_lipschitz",
+    "siftmax_prop_cauchy_schwarz_int",
+    "joint_bnb_prune_sound",
+    "bloom_andnot_pigeonhole_lb",
+    "ConeRaBitQ.GolayLeech.g24_basis_doubly_even_and_self_orthogonal",
+    "ConeRaBitQ.GolayLeech.leech_shape3_const_norm_sq_32",
+    "ConeRaBitQ.GolayLeech.leech_shape3_linear_dot_exact",
+    "ConeRaBitQ.GolayLeech.twogolay_five_value_norm_lattice",
+    "ConeRaBitQ.GolayLeech.zero_pad_dot_invariant",
+    "ConeRaBitQ.GolayLeech.shared_lut_twogolay_error_bound",
+    "ConeRaBitQ.GolayLeech.progressive_two_stage_prune_sound",
+    "ConeRaBitQ.GolayLeech.progressive_alignment_strict_tan_dominance"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ],
+  "enable_nanoda": true,
+  "lake_dir": "proofs/lean",
+  "lean_toolchain": "leanprover/lean4:v4.36.0",
+  "challenge_file": "proofs/lean/Challenge.lean",
+  "comparator_hash": "f789acc169a8a1a5c0e9bc352169fb2f32e6ebd64fc9bd749abcd0a14938ead6",
+  "file_sha256": {
+    "proofs/lean/Challenge.lean": "cba803dc7c9d67cb4b0e29f8cee949c90a1fc66ff9bceaab9b8b3d09529032cc",
+    "proofs/lean/ConeRaBitQ.lean": "e110008f7697c6c54a2a2a3baad009f951948f7efdf9e80035d6c2461c82e4a6",
+    "proofs/lean/lean-toolchain": "582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a",
+    "proofs/lean/lakefile.toml": "ef8ed680c03c971685513eefe1943342d5034b2ab544eae5c61dbdc987b9a053",
+    "proofs/lean/lake-manifest.json": "def0cf540a9632e845971372980c99210553847d2f38d3bb339e677a3c679d76"
+  },
+  "paranoid_kernel_receipt": {
+    "lean_check_level": "KERNEL_PARANOID",
+    "kernels_passed": [
+      "con-leche",
+      "con-ron",
+      "lean-kernel-challenge",
+      "leanchecker-paranoid",
+      "nanoda_bin"
+    ],
+    "kernels_skipped": [
+      "lean4lean:incompatible_olean_header_v4.36.0"
+    ],
+    "paranoid_theorems_checked": 28,
+    "note": "100% Pure-Init Lean 4.36.0 (0 Mathlib, 0 sorryAx, 0 native_decide; 3 zero-axiom, 1 propext-only, 4 in {propext, Quot.sound}, 20 <= {propext, Classical.choice, Quot.sound}); full NDJSON export of all 28 Challenge.lean theorems replays cleanly across leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
+    "verify_command": "agy-verify publish-audit --repo Cone-RaBitQ --paranoid --palomar-ready --pretty"
+  }
+}

@@ -1,0 +1,18 @@
+name = "cone_rabitq"
+version = "0.1.0"
+defaultTargets = ["ConeRaBitQProof", "AsymmetricLatticeProof", "GolayLeechConeProof", "ConeRaBitQ", "Challenge"]
+
+[[lean_lib]]
+name = "ConeRaBitQProof"
+
+[[lean_lib]]
+name = "AsymmetricLatticeProof"
+
+[[lean_lib]]
+name = "GolayLeechConeProof"
+
+[[lean_lib]]
+name = "ConeRaBitQ"
+
+[[lean_lib]]
+name = "Challenge"
