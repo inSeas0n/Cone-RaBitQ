@@ -13,8 +13,8 @@
   "kernels_skipped": [
     "lean4lean:incompatible_olean_header_v4.36.0"
   ],
-  "repos_root": "C:\\Antigravity",
-  "site_root": "C:\\Antigravity\\jordanendres.com",
+  "repos_root": "..",
+  "site_root": "../jordanendres.com",
   "include_staging": false,
   "online": false,
   "duration_ms": 27871,
