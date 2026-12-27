@@ -1,0 +1,144 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/v0.4.schema.json
+version: "v0.4"
+
+project:
+  name: "Cone-RaBitQ v3.0.0: Spherical-Wilson Bounds, Asymmetric Order-Lattice & GFNI-Golay/Leech Formal Certificates"
+  description: >-
+    Pure-Init Lean 4.36.0 (0 Mathlib, 0 sorry, 0 native_decide) formal verification suite for
+    Cone-RaBitQ covering (1) General Unit-Codebook Spherical-Wilson bounds, Cone-Axis alpha*
+    projection, Pythagorean sub-cone variance decomposition, FastScan LUT perturbation, and
+    zero-padding Kronecker-Hadamard/Mix3 algebraic certificates (`ConeRaBitQProof.lean`),
+    (2) Asymmetric sparse order-lattice, contrapositive Belnap 4-valued closure, SiftMax
+    propagation, joint 4-channel branch-and-bound pruning, and Bloom-cone pigeonhole lower
+    bounds (`AsymmetricLatticeProof.lean`), and (3) Algebraic 24D GFNI-Golay/Leech &
+    Progressive Split-Slab 2xGolay certificates (`GolayLeechConeProof.lean`), paired with
+    3 mandatory failing negative soundness gates (`ConeRaBitQNeg.lean`,
+    `AsymmetricLatticeNeg.lean`, `GolayLeechConeNeg.lean`).
+  authors:
+    - "Jordan D. Endres"
+  responsible_maintainers:
+    - "Jordan D. Endres"
+  license: "MIT AND CC0-1.0"
+
+classification:
+  arxiv:
+    - "cs.DB"
+    - "cs.IT"
+    - "cs.LO"
+  msc2020:
+    - "68P20"
+    - "94A29"
+    - "68V15"
+
+sources:
+  - title: "Cone-RaBitQ v3.0.0: Cone-Axis alpha* Projection, Exact Spherical-Wilson Bounds, Algebraic 24D GFNI-Golay/Leech & Progressive 2xGolay Codecs, and 61 Lean 4.36.0 Proofs"
+    authors:
+      - "Jordan D. Endres"
+    id: "https://doi.org/10.5281/zenodo.25184750"
+    type: "software"
+    location: "proofs/lean/ (Theorems 1-3, Corollary 1, Asymmetric Order-Lattice, Theorems 4A-4D)"
+    relationship: "formalizes"
+    license: "MIT"
+    author_endorsement: "participated"
+    note: "v3.0.0 Zenodo archival DOI (Concept DOI: https://doi.org/10.5281/zenodo.24975817)."
+
+related_formalizations:
+  - id: "https://github.com/pmhayden/passive-quantum-memory"
+    relationship: "other"
+    note: "Palomar minimal-import Challenge.lean, formalization.yaml (v0.4), and comparator.json multi-kernel replay convention."
+
+automation:
+  methods:
+    - method: "agent"
+      models:
+        - "Gemini 4 Neon (XHigh)"
+      framework: "Antigravity"
+      tool_setup: "Pure-Init Lean 4.36.0 Lake build, #guard_msgs exact axiom pinning, 3 failing negative soundness gates, and agy-verify 5-kernel Palomar replay"
+      cost:
+        hardware: "CPU-only Lean 4.36.0 verification (0 B GPU)"
+  notes: >-
+    Research direction, proof architecture, and verification gates were directed and reviewed by
+    Jordan D. Endres (ORCID 0009-0007-1081-324X) with AI assistance from Gemini 4 Neon (XHigh);
+    all Lean 4.36.0 theorems, negative controls, and multi-kernel replays were independently
+    machine-checked.
+
+status:
+  scope: >-
+    Covers all 3 positive Pure-Init Lean 4.36.0 modules (`ConeRaBitQProof.lean`,
+    `AsymmetricLatticeProof.lean`, `GolayLeechConeProof.lean`), umbrella module `ConeRaBitQ.lean`,
+    `Challenge.lean` (96 pinned public theorems, 0 sorry, 0 native_decide), and 3 failing
+    negative controls (`ConeRaBitQNeg.lean`, `AsymmetricLatticeNeg.lean`, `GolayLeechConeNeg.lean`).
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms:
+    - "propext"
+    - "Classical.choice"
+    - "Quot.sound"
+  lean_toolchain: "leanprover/lean4:v4.36.0"
+  challenge_file: "proofs/lean/Challenge.lean"
+  verification_command: "cd proofs/lean && lake build && agy-verify publish-audit --repo Cone-RaBitQ --paranoid --palomar-ready --pretty"
+  main_results:
+    - declaration: "radicand_nonneg"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      sorry_count: 0
+    - declaration: "strict_width_dominance"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      sorry_count: 0
+    - declaration: "alpha_star_global_opt"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      sorry_count: 0
+    - declaration: "pythagorean_subcone_variance_identity"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      sorry_count: 0
+    - declaration: "wilson_lut_perturbation_sound"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      sorry_count: 0
+    - declaration: "h12_hsw_orthogonality"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      sorry_count: 0
+    - declaration: "order_margin_eq_l1_sub_gain"
+      file: "proofs/lean/AsymmetricLatticeProof.lean"
+      sorry_count: 0
+    - declaration: "contrapositive_belnap_closure_consistent"
+      file: "proofs/lean/AsymmetricLatticeProof.lean"
+      sorry_count: 0
+    - declaration: "joint_bnb_prune_sound"
+      file: "proofs/lean/AsymmetricLatticeProof.lean"
+      sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.g8_weight_enumerator_exact"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.twogolay_five_value_norm_lattice"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.progressive_two_stage_prune_sound"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
+
+alignment:
+  namespace: "ConeRaBitQ"
+  statements:
+    - source: "Theorem 1 (Spherical-Wilson Bound & Strict Width Dominance)"
+      lean: "strict_width_dominance"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      status: "Proved"
+    - source: "Theorem 2 (Cone-Axis alpha* Global Optimality)"
+      lean: "alpha_star_global_opt"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      status: "Proved"
+    - source: "Theorem 3 (Pythagorean Sub-Cone Variance Decomposition)"
+      lean: "pythagorean_subcone_variance_identity"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      status: "Proved"
+    - source: "Corollary 1 (FastScan LUT Perturbation Soundness)"
+      lean: "wilson_lut_perturbation_sound"
+      file: "proofs/lean/ConeRaBitQProof.lean"
+      status: "Proved"
+    - source: "Asymmetric Order-Lattice & Joint 4-Channel BnB Soundness"
+      lean: "joint_bnb_prune_sound"
+      file: "proofs/lean/AsymmetricLatticeProof.lean"
+      status: "Proved"
+    - source: "Theorem 4A-4D (GFNI-Golay/Leech & Progressive 2xGolay Soundness)"
+      lean: "ConeRaBitQ.GolayLeech.progressive_two_stage_prune_sound"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      status: "Proved"

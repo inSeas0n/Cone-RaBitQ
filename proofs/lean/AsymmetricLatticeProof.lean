@@ -43,7 +43,7 @@
 -- 0. Elementary Integer Arithmetic & Core Operators (Init-only)
 -- ============================================================================
 
-theorem int_sq_nonneg (x : Int) : 0 ≤ x * x := by
+private theorem int_sq_nonneg (x : Int) : 0 ≤ x * x := by
   by_cases h : 0 ≤ x
   · exact Int.mul_nonneg h h
   · have h' : x ≤ 0 := by omega
@@ -52,7 +52,7 @@ theorem int_sq_nonneg (x : Int) : 0 ≤ x * x := by
 theorem int_sq_pos_of_pos (x : Int) (hx : 0 < x) : 0 < x * x :=
   Int.mul_pos hx hx
 
-theorem int_nonneg_of_pos_mul_nonneg (a b : Int) (ha : 0 < a) (hab : 0 ≤ a * b) : 0 ≤ b := by
+private theorem int_nonneg_of_pos_mul_nonneg (a b : Int) (ha : 0 < a) (hab : 0 ≤ a * b) : 0 ≤ b := by
   by_cases h : 0 ≤ b
   · exact h
   · have hlt : b < 0 := by omega
@@ -66,7 +66,7 @@ theorem int_le_of_mul_le_mul_pos {k a b : Int} (hk : 0 < k) (h : k * a ≤ k * b
   have hge := int_nonneg_of_pos_mul_nonneg k (b - a) hk hdiff
   omega
 
-theorem int_le_of_sq_le_nonneg (a b : Int) (hb : 0 ≤ b) (hsq : a * a ≤ b * b) : a ≤ b := by
+private theorem int_le_of_sq_le_nonneg (a b : Int) (hb : 0 ≤ b) (hsq : a * a ≤ b * b) : a ≤ b := by
   by_cases h : a ≤ b
   · exact h
   · have hgt : b < a := by omega
