@@ -3,6 +3,7 @@ build/
 dist/
 out/
 .venv/
+.lake/
 *.egg-info/
 __pycache__/
 *.py[cod]

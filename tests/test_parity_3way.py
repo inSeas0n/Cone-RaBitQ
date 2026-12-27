@@ -486,3 +486,33 @@ process.stdout.write(JSON.stringify({ khBits, wht768Bits }));
         assert np.array_equal(py_c.view(np.uint32), js_u32), f"Bit mismatch for {key}"
     py_wht_c = np.ascontiguousarray(py_wht768, dtype=np.float64)
     assert np.array_equal(py_wht_c.view(np.uint32), np.array(js_out["wht768Bits"], dtype=np.uint32))
+
+
+def test_diffo_lean_model_accept_reject_and_planted_mutant_negative_control() -> None:
+    """Diffo (arXiv:2612.15219) Lean `ivf_phase_transition_iff` model vs reference + mutant check."""
+    lean_spec = (REPO_ROOT / "proofs" / "lean" / "ConeRaBitQProof.lean").read_text(encoding="utf-8")
+    assert "theorem ivf_phase_transition_iff" in lean_spec
+
+    # Both accept (non-degrading, degrades=False) and reject (strict out-of-cone, degrades=True) cases
+    cases = [
+        (0.80, 0.64, False),
+        (0.50, 0.25, False),
+        (0.32, 0.64, False),
+        (0.31, 0.64, True),
+        (0.16, 0.64, True),
+    ]
+    for q_dot_mu, mu_norm_sq, expected_reject in cases:
+        lean_model_out = (2.0 * q_dot_mu) < mu_norm_sq
+        reference_out = bool(cone_axis.ivf_double_sided_degrades(q_dot_mu, mu_norm_sq))
+        assert lean_model_out is expected_reject
+        assert reference_out is lean_model_out
+
+    # Planted-mutant negative control: defective threshold drops the factor of 2
+    def _assert_ivf_bool_match(observed: bool, expected: bool) -> None:
+        assert observed is expected, "planted_mutant_ivf_drift"
+
+    q_dot_mu_probe, mu_norm_sq_probe = 0.45, 0.64
+    lean_expected = (2.0 * q_dot_mu_probe) < mu_norm_sq_probe
+    planted_mutant = q_dot_mu_probe < mu_norm_sq_probe
+    with pytest.raises(AssertionError, match="planted_mutant_ivf_drift"):
+        _assert_ivf_bool_match(planted_mutant, lean_expected)

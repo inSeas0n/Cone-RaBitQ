@@ -574,3 +574,35 @@ process.stdout.write(JSON.stringify({ layouts, shortLutChecks }));
         assert chk["boundThrew"], f"scoreBound failed to throw RangeError: {chk}"
         assert chk["blocksThrew"], f"scoreBlocks failed to throw RangeError: {chk}"
         assert chk["wasmThrew"], f"scoreBlocksWasm failed to throw RangeError: {chk}"
+
+
+def test_diffo_lean_model_parity_and_planted_mutant_negative_control() -> None:
+    """Diffo (arXiv:2612.15219) Lean-spec model vs reference parity with planted-mutant check."""
+    lean_spec = (REPO_ROOT / "proofs" / "lean" / "ConeRaBitQProof.lean").read_text(encoding="utf-8")
+    assert "theorem wilson_upper_lt_one_off_unity" in lean_spec
+
+    def _lean_model_upper(rho_hat: float, w: float) -> float:
+        if rho_hat >= 1.0:
+            return 1.0
+        one_plus_w2 = 1.0 + w * w
+        disc = max(0.0, one_plus_w2 - rho_hat * rho_hat)
+        return max(-1.0, min(1.0, (rho_hat + w * math.sqrt(disc)) / one_plus_w2))
+
+    # Accept cases: exact Lean model vs reference parity across interior and boundary clamp
+    for rho_hat, w in ((-0.5, 0.15), (0.0, 0.25), (1.0, 0.15), (1.005, 0.15)):
+        model_out = _lean_model_upper(rho_hat, w)
+        reference_out = spherical_wilson.spherical_wilson_upper_bound(rho_hat, w)
+        assert abs(reference_out - model_out) <= 1e-12
+
+    # Planted-mutant negative control: omit rho_hat >= 1.0 clamp and verify fail-closed detection
+    def _assert_wilson_upper_match(observed: float, expected: float) -> None:
+        assert abs(observed - expected) <= 1e-12, "mutant_drift_detected"
+
+    w_probe = 0.15
+    rho_probe = 1.005
+    model_expected = _lean_model_upper(rho_probe, w_probe)
+    planted_mutant_out = (
+        rho_probe + w_probe * math.sqrt(1.0 + w_probe * w_probe - rho_probe * rho_probe)
+    ) / (1.0 + w_probe * w_probe)
+    with pytest.raises(AssertionError, match="mutant_drift_detected"):
+        _assert_wilson_upper_match(planted_mutant_out, model_expected)

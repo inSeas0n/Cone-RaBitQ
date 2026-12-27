@@ -1,6 +1,12 @@
-name = "cone_rabitq"
-version = "0.1.0"
-defaultTargets = ["ConeRaBitQProof", "AsymmetricLatticeProof", "GolayLeechConeProof", "ConeRaBitQ", "Challenge"]
+name = "ConeRaBitQ"
+version = "3.0.0"
+defaultTargets = [
+  "ConeRaBitQProof",
+  "AsymmetricLatticeProof",
+  "GolayLeechConeProof",
+  "ConeRaBitQ",
+  "Challenge"
+]
 
 [[lean_lib]]
 name = "ConeRaBitQProof"
