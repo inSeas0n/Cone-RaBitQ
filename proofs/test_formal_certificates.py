@@ -34,8 +34,14 @@ LEAN_ASYM_PROOF = PROOFS_DIR / "lean" / "AsymmetricLatticeProof.lean"
 LEAN_ASYM_NEG = PROOFS_DIR / "lean" / "AsymmetricLatticeNeg.lean"
 LEAN_GOLAY_PROOF = PROOFS_DIR / "lean" / "GolayLeechConeProof.lean"
 LEAN_GOLAY_NEG = PROOFS_DIR / "lean" / "GolayLeechConeNeg.lean"
+LEAN_GOLAY_MULTILAYER_NEGS = (
+    PROOFS_DIR / "lean" / "GolayMultilayerNeg_01_err_bound_Neg.lean",
+    PROOFS_DIR / "lean" / "GolayMultilayerNeg_02_u16_overflow_Neg.lean",
+    PROOFS_DIR / "lean" / "GolayMultilayerNeg_03_prog_union_Neg.lean",
+)
 
 STANDARD_LEAN_AXIOMS = frozenset({"propext", "Classical.choice", "Quot.sound"})
+CONSTRUCTIVE_LEAN_AXIOMS = frozenset({"propext", "Quot.sound"})
 PLANE1_TAU_Z = 0.98159883
 WILSON_U_768_1E3 = 0.11134427
 WILSON_U_768_1E4 = 0.13381842
@@ -729,6 +735,7 @@ def test_lean4_golay_leech_cone_proofs_and_negative_gate() -> None:
 
     pos_proc = subprocess.run(
         [lean_exe, str(LEAN_GOLAY_PROOF)],
+        cwd=str(PROOFS_DIR / "lean"),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -744,20 +751,56 @@ def test_lean4_golay_leech_cone_proofs_and_negative_gate() -> None:
         for line in pos_proc.stdout.splitlines()
         if "depends on axioms:" in line or "does not depend on any axioms" in line
     ]
-    assert len(axiom_lines) >= 15, (
-        f"Expected >= 15 #print axioms entries, found {len(axiom_lines)}:\n{pos_proc.stdout}"
+    assert len(axiom_lines) >= 31, (
+        f"Expected >= 31 #print axioms entries (15 v3.0 + 16 v3.1), found {len(axiom_lines)}:\n"
+        f"{pos_proc.stdout}"
     )
+
+    v31_constructive_theorems = {
+        "ConeRaBitQ.GolayLeech.sumInt_le_sumInt",
+        "ConeRaBitQ.GolayLeech.threegolay_odd_coord_nonzero",
+        "ConeRaBitQ.GolayLeech.threegolay_norm_sq_bounds",
+        "ConeRaBitQ.GolayLeech.threegolay_block_norm_sq_formula",
+        "ConeRaBitQ.GolayLeech.fourgolay_odd_coord_nonzero",
+        "ConeRaBitQ.GolayLeech.fourgolay_norm_sq_bounds",
+        "ConeRaBitQ.GolayLeech.fourgolay_layer_nesting_exact",
+        "ConeRaBitQ.GolayLeech.shared_lut_threegolay_error_bound",
+        "ConeRaBitQ.GolayLeech.shared_lut_fourgolay_error_bound",
+        "ConeRaBitQ.GolayLeech.u16_chunk32_no_overflow",
+        "ConeRaBitQ.GolayLeech.i32_multilayer_no_overflow",
+        "ConeRaBitQ.GolayLeech.unbiased_rescale_radial_exact",
+        "ConeRaBitQ.GolayLeech.multilayer_estimator_lut_perturbation",
+        "ConeRaBitQ.GolayLeech.progressive_multilayer_prune_sound",
+        "ConeRaBitQ.GolayLeech.progressive_multilayer_union_bound",
+        "ConeRaBitQ.GolayLeech.progressive_multilayer_strict_tan_chain",
+    }
+    seen_v31: set[str] = set()
     for line in axiom_lines:
         assert "sorryAx" not in line, f"Forbidden sorryAx detected: {line}"
         assert "ofReduceBool" not in line, f"Forbidden native_decide axiom detected: {line}"
-        if "depends on axioms:" in line:
-            match = re.search(r"\[(.*)\]", line)
-            if match:
-                used = {tok.strip() for tok in match.group(1).split(",") if tok.strip()}
-                assert used <= STANDARD_LEAN_AXIOMS, f"Unexpected axioms {used} in {line}"
+        m_no = re.match(r"^'([^']+)' does not depend on any axioms$", line)
+        if m_no:
+            thm = m_no.group(1)
+            if thm in v31_constructive_theorems:
+                seen_v31.add(thm)
+            continue
+        m_ax = re.match(r"^'([^']+)' depends on axioms: \[([^\]]*)\]$", line)
+        if m_ax:
+            thm = m_ax.group(1)
+            used = {tok.strip() for tok in m_ax.group(2).split(",") if tok.strip()}
+            assert used <= STANDARD_LEAN_AXIOMS, f"Unexpected axioms {used} in {line}"
+            if thm in v31_constructive_theorems:
+                assert used <= CONSTRUCTIVE_LEAN_AXIOMS, (
+                    f"v3.1 theorem {thm} unexpectedly uses Classical.choice: {used}"
+                )
+                seen_v31.add(thm)
+    assert seen_v31 == v31_constructive_theorems, (
+        f"Missing v3.1 constructive #print axioms: {v31_constructive_theorems - seen_v31}"
+    )
 
     neg_proc = subprocess.run(
         [lean_exe, str(LEAN_GOLAY_NEG)],
+        cwd=str(PROOFS_DIR / "lean"),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -766,6 +809,20 @@ def test_lean4_golay_leech_cone_proofs_and_negative_gate() -> None:
     assert neg_proc.returncode != 0, (
         "GolayLeechConeNeg.lean unexpectedly succeeded — negative soundness gate is broken!"
     )
+
+    for neg_path in LEAN_GOLAY_MULTILAYER_NEGS:
+        assert neg_path.is_file(), f"Missing negative Lean control {neg_path}"
+        mneg = subprocess.run(
+            [lean_exe, str(neg_path)],
+            cwd=str(PROOFS_DIR / "lean"),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        assert mneg.returncode != 0, (
+            f"Negative control {neg_path.name} unexpectedly compiled (rc=0)!"
+        )
 
 
 def test_z3_golay_leech_and_progressive_real_identities() -> None:
@@ -819,10 +876,70 @@ def test_z3_golay_leech_and_progressive_real_identities() -> None:
         ]
     )
 
-    # 4. SymPy analytic check: optimal alignment variance drop from 0.6625 -> 0.8263
-    #    shrinks residual orthogonal variance (1 - c^2)/c^2 by > 59%!
+    # 4. SymPy analytic check: optimal alignment variance drop from 0.6625 -> 0.8263 -> 0.9052 -> 0.9468
     c_s1, c_s2 = sp.Rational(6625, 10000), sp.Rational(8263, 10000)
+    c_s3, c_s4 = sp.Rational(9052, 10000), sp.Rational(9468, 10000)
     tan2_s1 = (1 - c_s1**2) / c_s1**2
     tan2_s2 = (1 - c_s2**2) / c_s2**2
-    reduction = 1.0 - float(tan2_s2 / tan2_s1)
-    assert reduction > 0.63  # ~63.6% variance reduction from Stage-1 G24 to Stage-2 2xGolay!
+    tan2_s3 = (1 - c_s3**2) / c_s3**2
+    tan2_s4 = (1 - c_s4**2) / c_s4**2
+    assert 1.0 - float(tan2_s2 / tan2_s1) > 0.63
+    assert 1.0 - float(tan2_s3 / tan2_s1) > 0.82  # ~82.7% variance drop: 0.5b -> 1.5b
+    assert 1.0 - float(tan2_s4 / tan2_s1) > 0.90  # ~90.9% variance drop: 0.5b -> 2.0b
+
+    # 5. Z3 shared-LUT 3xGolay (W_3 = 9) and 4xGolay (W_4 = 21) real error bounds + sharpness.
+    a3, a3h, a4, a4h = z3.Reals("a3 a3h a4 a4h")
+    _prove_z3_unsat(
+        [
+            eta >= 0,
+            a1h - a1 >= -eta,
+            a1h - a1 <= eta,
+            a2h - a2 >= -eta,
+            a2h - a2 <= eta,
+            a3h - a3 >= -eta,
+            a3h - a3 <= eta,
+            z3.Or(
+                (4 * a1h + 3 * a2h + 2 * a3h) - (4 * a1 + 3 * a2 + 2 * a3) > 9 * eta,
+                (4 * a1 + 3 * a2 + 2 * a3) - (4 * a1h + 3 * a2h + 2 * a3h) > 9 * eta,
+            ),
+        ]
+    )
+    _check_z3_sat(
+        [
+            eta == z3.Q(1, 100),
+            a1h - a1 == eta,
+            a2h - a2 == eta,
+            a3h - a3 == eta,
+            (4 * a1h + 3 * a2h + 2 * a3h) - (4 * a1 + 3 * a2 + 2 * a3) == 9 * eta,
+        ]
+    )
+    _prove_z3_unsat(
+        [
+            eta >= 0,
+            a1h - a1 >= -eta,
+            a1h - a1 <= eta,
+            a2h - a2 >= -eta,
+            a2h - a2 <= eta,
+            a3h - a3 >= -eta,
+            a3h - a3 <= eta,
+            a4h - a4 >= -eta,
+            a4h - a4 <= eta,
+            z3.Or(
+                (8 * a1h + 6 * a2h + 4 * a3h + 3 * a4h) - (8 * a1 + 6 * a2 + 4 * a3 + 3 * a4)
+                > 21 * eta,
+                (8 * a1 + 6 * a2 + 4 * a3 + 3 * a4) - (8 * a1h + 6 * a2h + 4 * a3h + 3 * a4h)
+                > 21 * eta,
+            ),
+        ]
+    )
+    _check_z3_sat(
+        [
+            eta == z3.Q(1, 100),
+            a1h - a1 == eta,
+            a2h - a2 == eta,
+            a3h - a3 == eta,
+            a4h - a4 == eta,
+            (8 * a1h + 6 * a2h + 4 * a3h + 3 * a4h) - (8 * a1 + 6 * a2 + 4 * a3 + 3 * a4)
+            == 21 * eta,
+        ]
+    )

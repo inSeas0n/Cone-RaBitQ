@@ -17,8 +17,10 @@ C++20 nanobind / Python reference implementation (`cone_rabitq`) across:
 
 from __future__ import annotations
 
+import json
 import math
 import re
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -75,6 +77,36 @@ def _lean_model_twogolay_norm_sq(g24_rows: tuple[int, ...], m1: int, m2: int) ->
     cw2 = _lean_model_encode_linear(g24_rows, m2)
     hamming_d = (cw1 ^ cw2).bit_count()
     return 9 * 24 + 4 * 24 + 12 * (24 - 2 * hamming_d)
+
+
+def _lean_model_threegolay_norm_sq(
+    g24_rows: tuple[int, ...], m1: int, m2: int, m3: int
+) -> int:
+    """Exact Lean `threegolay_block_norm_sq_formula` (`1944 - 48*d12 - 32*d13 - 24*d23`)."""
+    cw1 = _lean_model_encode_linear(g24_rows, m1)
+    cw2 = _lean_model_encode_linear(g24_rows, m2)
+    cw3 = _lean_model_encode_linear(g24_rows, m3)
+    d12 = (cw1 ^ cw2).bit_count()
+    d13 = (cw1 ^ cw3).bit_count()
+    d23 = (cw2 ^ cw3).bit_count()
+    return 1944 - 48 * d12 - 32 * d13 - 24 * d23
+
+
+def _lean_model_fourgolay_norm_sq(
+    g24_rows: tuple[int, ...], m1: int, m2: int, m3: int, m4: int
+) -> int:
+    """Exact Lean `fourgolay_norm_sq_bounds` closed-form norm formula."""
+    cw1 = _lean_model_encode_linear(g24_rows, m1)
+    cw2 = _lean_model_encode_linear(g24_rows, m2)
+    cw3 = _lean_model_encode_linear(g24_rows, m3)
+    cw4 = _lean_model_encode_linear(g24_rows, m4)
+    d12 = (cw1 ^ cw2).bit_count()
+    d13 = (cw1 ^ cw3).bit_count()
+    d14 = (cw1 ^ cw4).bit_count()
+    d23 = (cw2 ^ cw3).bit_count()
+    d24 = (cw2 ^ cw4).bit_count()
+    d34 = (cw3 ^ cw4).bit_count()
+    return 10584 - 192 * d12 - 128 * d13 - 96 * d14 - 96 * d23 - 72 * d24 - 48 * d34
 
 
 def _lean_model_wilson_interval(rho_hat: float, w: float) -> tuple[float, float]:
@@ -288,12 +320,107 @@ def test_diffo_planted_mutant_negative_controls() -> None:
         _assert_ivf_parity(mutant_ivf_degrades, model_degrades)
 
 
+def test_diffo_multilayer_golay_golden_parity_and_tmp_path_mutants(tmp_path: Path) -> None:
+    """v3.1.0 golden parity for 3xGolay (1.5b) & 4xGolay (2.0b) + isolated tmp_path mutants (PASS_BUG_CAUGHT)."""
+    golay_text = LEAN_GOLAY_SPEC.read_text(encoding="utf-8")
+    g24_rows = _parse_lean_hex_array(golay_text, "g24Rows")
+
+    assert "theorem shared_lut_threegolay_error_bound" in golay_text
+    assert "theorem shared_lut_fourgolay_error_bound" in golay_text
+    assert "theorem u16_chunk32_no_overflow" in golay_text
+    assert "theorem i32_multilayer_no_overflow" in golay_text
+    assert "theorem unbiased_rescale_radial_exact" in golay_text
+    assert "theorem progressive_multilayer_prune_sound" in golay_text
+
+    # Golden triples (3xGolay) & quadruples (4xGolay): exact parity between Lean formula & C++20 nanobind
+    golden_triples = [
+        (0, 0, 0),
+        (0, 1, 2),
+        (0, 4095, 0),
+        (17, 1337, 2048),
+        (255, 1024, 3456),
+        (4095, 2730, 1365),
+    ]
+    for m1, m2, m3 in golden_triples:
+        lean_n3 = _lean_model_threegolay_norm_sq(g24_rows, m1, m2, m3)
+        ref_n3 = int(cr.threegolay_block_norm_sq(m1, m2, m3))
+        assert 24 <= lean_n3 <= 1944
+        assert ref_n3 == lean_n3, f"3xGolay norm drift at {(m1, m2, m3)}: {ref_n3} != {lean_n3}"
+
+    golden_quads = [
+        (0, 0, 0, 0),
+        (0, 1, 2, 3),
+        (0, 4095, 0, 4095),
+        (42, 1337, 2048, 777),
+        (1234, 2345, 3456, 4095),
+        (4095, 2730, 1365, 511),
+    ]
+    for m1, m2, m3, m4 in golden_quads:
+        lean_n4 = _lean_model_fourgolay_norm_sq(g24_rows, m1, m2, m3, m4)
+        ref_n4 = int(cr.fourgolay_block_norm_sq(m1, m2, m3, m4))
+        assert 24 <= lean_n4 <= 10584
+        assert ref_n4 == lean_n4, f"4xGolay norm drift at {(m1, m2, m3, m4)}: {ref_n4} != {lean_n4}"
+
+    # Verify weight-sum constants match Lean Theorem 5B.1 / 5B.2
+    assert int(cr.golay_primary_weight_sum(cr.GolayLeechPreset.ThreeGolay_150b)) == 9
+    assert int(cr.golay_primary_weight_sum(cr.GolayLeechPreset.FourGolay_200b)) == 21
+    assert int(cr.golay_stage2_weight_sum(cr.GolayLeechPreset.ProgressiveThreeGolay)) == 9
+    assert int(cr.golay_stage2_weight_sum(cr.GolayLeechPreset.ProgressiveFourGolay)) == 21
+
+    # Isolated tmp_path planted-mutant verification (PASS_BUG_CAUGHT):
+    # Stage golden manifest in tmp_path, inject 3 distinct mutants into isolated copies,
+    # and assert the verifier catches every mutant fail-closed without mutating repo files.
+    golden_manifest = {
+        "weights_3x": [4, 3, 2],
+        "weights_4x": [8, 6, 4, 3],
+        "lut_mult_3x": 9,
+        "lut_mult_4x": 21,
+        "u16_max_pairs": 32,
+        "sample_3x_norm": int(cr.threegolay_block_norm_sq(17, 1337, 2048)),
+        "sample_4x_norm": int(cr.fourgolay_block_norm_sq(42, 1337, 2048, 777)),
+    }
+    golden_file = tmp_path / "golden_multilayer.json"
+    golden_file.write_text(json.dumps(golden_manifest), encoding="utf-8")
+
+    def _verify_staged_manifest(path: Path) -> str:
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+        w3 = cfg["weights_3x"]
+        w4 = cfg["weights_4x"]
+        if sum(w3) != cfg["lut_mult_3x"] or cfg["lut_mult_3x"] != 9:
+            raise AssertionError("PASS_BUG_CAUGHT: 3xGolay shared-LUT error multiplier drift")
+        if sum(w4) != cfg["lut_mult_4x"] or cfg["lut_mult_4x"] != 21:
+            raise AssertionError("PASS_BUG_CAUGHT: 4xGolay shared-LUT error multiplier drift")
+        if 8 * int(cfg["u16_max_pairs"]) * 255 > 65535:
+            raise AssertionError("PASS_BUG_CAUGHT: u16 chunk accumulation overflow")
+        if int(cfg["sample_3x_norm"]) != _lean_model_threegolay_norm_sq(g24_rows, 17, 1337, 2048):
+            raise AssertionError("PASS_BUG_CAUGHT: 3xGolay norm mismatch")
+        if int(cfg["sample_4x_norm"]) != _lean_model_fourgolay_norm_sq(g24_rows, 42, 1337, 2048, 777):
+            raise AssertionError("PASS_BUG_CAUGHT: 4xGolay norm mismatch")
+        return "PASS_CLEAN"
+
+    assert _verify_staged_manifest(golden_file) == "PASS_CLEAN"
+
+    mutants = [
+        ("mutant_3x_lut_8eta.json", {**golden_manifest, "lut_mult_3x": 8}, "3xGolay shared-LUT"),
+        ("mutant_4x_weight_7.json", {**golden_manifest, "weights_4x": [7, 6, 4, 3]}, "4xGolay shared-LUT"),
+        ("mutant_u16_chunk33.json", {**golden_manifest, "u16_max_pairs": 33}, "u16 chunk accumulation overflow"),
+        ("mutant_4x_norm_corrupt.json", {**golden_manifest, "sample_4x_norm": 12}, "4xGolay norm mismatch"),
+    ]
+    for fname, payload, expected_err in mutants:
+        mpath = tmp_path / fname
+        mpath.write_text(json.dumps(payload), encoding="utf-8")
+        with pytest.raises(AssertionError, match=expected_err):
+            _verify_staged_manifest(mpath)
+
+
 def main() -> int:
     test_diffo_golay_leech_lean_model_vs_cpp_reference_accept_and_reject()
     test_diffo_spherical_wilson_and_cone_axis_accept_and_reject(1.005, 0.15, True)
     test_diffo_spherical_wilson_and_cone_axis_accept_and_reject(-0.5, 0.20, False)
     test_diffo_cone_axis_ivf_transition_and_bit_plane2_accept_reject()
     test_diffo_planted_mutant_negative_controls()
+    with tempfile.TemporaryDirectory() as td:
+        test_diffo_multilayer_golay_golden_parity_and_tmp_path_mutants(Path(td))
     return 0
 
 

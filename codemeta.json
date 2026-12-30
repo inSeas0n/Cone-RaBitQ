@@ -2,15 +2,15 @@
   "@context": "https://w3id.org/codemeta/3.0",
   "@type": "SoftwareSourceCode",
   "name": "Cone-RaBitQ",
-  "description": "Cone-axis alpha* orthogonal projection, exact-tail Spherical-Wilson error bounds, SphereScan sub-1-bit antipodal codebooks, algebraic 24D GFNI-Golay/Leech & Progressive Split-Slab 2xGolay codecs (0.333-1.000 bpd, 0 B float codebook), zero-padding Kronecker-Hadamard rotators, C++20 AVX-512+GFNI+VBMI / AVX2 / Python nanobind / JS WASM SIMD128 / zero-SDK sm_89 CUDA lop3.b32 parity, Faiss/RaBitQ-Library adapters, and 61 Lean 4.36.0 + Z3 formal proofs.",
-  "version": "3.0.0",
-  "datePublished": "2026-12-14",
+  "description": "Cone-axis alpha* orthogonal projection, exact-tail Spherical-Wilson error bounds, SphereScan sub-1-bit antipodal codebooks, multi-layer algebraic 24D GFNI-Golay/Leech (0.333-2.000 bpd, 0 B float codebook) & Progressive Split-Slab 0.5b->1.5b/2.0b codecs, zero-padding Kronecker-Hadamard rotators, C++20 AVX-512+GFNI+VBMI / AVX2 / Python nanobind / JS WASM SIMD128 / zero-SDK sm_89 CUDA parity, Faiss/RaBitQ-Library adapters, and 112 pinned Pure-Init Lean 4.36.0 + Z3 formal proofs.",
+  "version": "3.1.0",
+  "datePublished": "2026-12-30",
   "license": [
     "https://spdx.org/licenses/MIT",
     "https://spdx.org/licenses/CC0-1.0"
   ],
-  "identifier": "https://doi.org/10.5281/zenodo.25184750",
-  "sameAs": "https://doi.org/10.5281/zenodo.24975817",
+  "identifier": "https://doi.org/10.5281/zenodo.24975817",
+  "sameAs": "https://doi.org/10.5281/zenodo.25184750",
   "codeRepository": "https://github.com/inSeas0n/Cone-RaBitQ",
   "url": "https://jordanendres.com/cone-rabitq",
   "author": [

@@ -2,13 +2,13 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
-    <img alt="Cone-RaBitQ v3.0.0: Header-only C++20 AVX-512+GFNI / CUDA sm_89 / WASM vector quantization with 61 Lean 4 + Z3 proofs" src="assets/hero-light.svg" width="100%">
+    <img alt="Cone-RaBitQ v3.1.0: C++20 AVX-512+GFNI / CUDA sm_89 / WASM multi-layer Golay quantization with 112 Lean 4.36.0 proofs" src="assets/hero-light.svg" width="100%">
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/inSeas0n/Cone-RaBitQ/releases/tag/v3.0.0"><img src="https://img.shields.io/github/v/release/inSeas0n/Cone-RaBitQ?style=flat-square&color=3085ff&label=Release" alt="Release v3.0.0"></a>
-  <a href="https://doi.org/10.5281/zenodo.25184750"><img src="https://img.shields.io/badge/v3.0.0_DOI-10.5281%2Fzenodo.25184750-3085ff?style=flat-square" alt="v3.0.0 DOI"></a>
+  <a href="https://github.com/inSeas0n/Cone-RaBitQ/releases/tag/v3.1.0"><img src="https://img.shields.io/github/v/release/inSeas0n/Cone-RaBitQ?style=flat-square&color=3085ff&label=Release" alt="Release v3.1.0"></a>
+  <a href="https://doi.org/10.5281/zenodo.24975817"><img src="https://img.shields.io/badge/Concept_DOI-10.5281%2Fzenodo.24975817-3085ff?style=flat-square" alt="Concept DOI"></a>
   <a href="https://github.com/inSeas0n/Cone-RaBitQ/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/inSeas0n/Cone-RaBitQ/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT_%2F_CC0--1.0-30b89b?style=flat-square" alt="Licenses: MIT and CC0-1.0"></a>
   <a href="https://jordanendres.com/cone-rabitq"><img src="https://img.shields.io/badge/Explorer-jordanendres.com-7472fe?style=flat-square" alt="Interactive Theorem Explorer"></a>
@@ -19,66 +19,58 @@
 > **[@inSeas0n Research Constellation](https://github.com/inSeas0n)** · [Pillar II · Silicon & ML](https://jordanendres.com/systems) · Related: [`lattice-simd`](https://github.com/inSeas0n/lattice-simd) · [`SphereLUT`](https://github.com/inSeas0n/SphereLUT) · [`relu-cone-packing`](https://github.com/inSeas0n/relu-cone-packing) · [Agent Index](llms.txt) · [All 16 Repos](https://github.com/inSeas0n/inSeas0n/blob/main/docs/CATALOG.md)
 <!-- fleet:constellation:end -->
 
-# Cone-RaBitQ (`v3.0.0`)
+# Cone-RaBitQ (`v3.1.0`)
 
-`Cone-RaBitQ` is a header-only C++20 (`AVX-512+GFNI+VBMI` / `AVX2`), Python `nanobind`, WASM SIMD128, and zero-SDK `sm_89` CUDA `lop3.b32` library for codebook-free vector quantization and pruning across Cosine, Inner Product (MIPS), and unnormalized L2 search. It pairs orthogonal cone-axis `α*` projection and exact Spherical–Wilson error bounds with algebraic 24D `GFNI-Golay/Leech` and `Progressive Split-Slab 2xGolay` codecs backed by 61 machine-checked Lean 4.36.0 theorems and Z3 `QF_NRA` proofs.
+Header-only C++20 (`AVX-512+GFNI+VBMI` / `AVX2` / scalar), Python `nanobind`, WASM SIMD128, and zero-SDK `sm_89` CUDA library for codebook-free vector quantization and exact Spherical–Wilson pruning across Cosine, MIPS, and L2. `v3.1.0` adds **`GFNI-3xGolay` (`1.5 bpd`, `4:3:2`)**, **`GFNI-4xGolay` (`2.0 bpd`, `8:6:4:3`)**, and **`Progressive Split-Slab 0.5b -> 1.5b/2.0b`** sharing one `8 KiB` `vpermb` LUT (`0` query CVP), backed by **112 Pure-`Init` Lean `4.36.0` theorems** (`5`-kernel `C3/A`, `6` negative gates) and Z3 `QF_NRA` proofs.
 
-### Key Verified Results (`v3.0.0`)
+### Key Verified Results (`v3.1.0` vs `ExRaBitQ-2.0b` & `E8Q-FS-1.0b`)
 
-| Benchmark / Gate | Baseline | **Cone-RaBitQ `v3.0.0`** | Measured Gain |
+| Benchmark | Baseline (`ExRaBitQ-2.0b` / `E8Q-FS`) | **Cone-RaBitQ `v3.1.0`** | Measured Gain |
 | :--- | :--- | :--- | :--- |
-| **GIST-1M (`1M × 960d`) IVF-64** (`97.36%` R@10) | `1b`: `1,109 QPS` · `SS-8D`: `1,804 QPS` | **`GFNI-Leech-0.75b`: `1,887 QPS` (`88.9 MiB` L3)** | **`#1 QPS` (`+70.2%` vs 1b) · `0.0000` LBviol** |
-| **GIST-1M (`1M × 960d`) IVF-128** (`99.56%` R@10) | `SS-8D`: `1,046 QPS` · `1b`: `1,775` rer | **`Prog-2xGolay`: `1,183 QPS`** · **`GFNI-2xGolay`: `453.4` rer** | **`+13.0%` QPS vs `SS-8D` · `-74.5%` reranks** |
-| **OpenAI-1536d (`100K × 1536d`) IVF-16/64** | `1b`: `9,559 / 5,319 QPS` (`224/238` rer) | **`GFNI-2xGolay`: `11,493 QPS` (`135/140` rer)** | **`-41%` reranks · `4.5 µs` LUT build** |
-| **RTX 4070 Ti SUPER (`sm_89`) Cold-L2** | `FP16`: `0.15 Bv/s` · `1b`: `4.14 Bv/s` | **`GFNI-G8-0.333b`: `8.49 Bv/s`** · **`Prog-2xGolay`: `4.98 Bv/s`** | **`57.6×` vs FP16 · `+20.4%` vs 1b (`lop3.b32`)** |
-| **GIST-1M vs Meta `Faiss 1.16.1`** | `Faiss` `k_f=64`: `640` reranks | **`Cone-RaBitQ`: `118.0` / `126.4` reranks** | **`5.43×` / `5.06×` fewer reranks + higher R@10** |
-| **Formal & Cross-ISA Parity** | IEEE-754 scalar reference | **C++20 / Python / WASM / CUDA `sm_89`** | **`0.0f` bit-exact · 61 Lean 4.36.0 + 3 neg gates** |
+| **GIST-1M (`1M×960d`, L2)** | `ExRaBitQ-2b`: `1,256 / 486 QPS` (`1,251–1,533` rer) | **`GFNI-4x`: `242–257` rer (`1,821` @32)** · **`Prog-3x`: `1,091 QPS` @128** | **`5.97×` fewer reranks · `2.24×` QPS @99.56% R@10 · `0.0000` LBviol** |
+| **OpenAI-1536d (`100K×1536d`)** | `ExRaBitQ-2b`: `7,893 / 3,703 QPS` (`175–183` rer) | **`GFNI-3x`: `9,976` QPS @16 (`107` rer)** · **`GFNI-4x`: `95–98` rer** | **`-46.7%` reranks · `+42.8%` QPS (`Prog-3x` @64) · `0.0000` LBviol** |
+| **Hippo-768d (`50K×768d`)** | `ExRaBitQ-2b`: `16,583 / 7,146 QPS` (`182–185` rer) | **`GFNI-3x`: `20,116` QPS @16** · **`GFNI-4x`: `94` rer** · **`Prog-3x`: `10,114` @64** | **`-49.1%` reranks · `+41.5%` QPS @99.96% R@10** |
+| **RTX 4070 Ti SUPER (`sm_89`)** | `ExRaBitQ-2b`: `2.17 Bv/s` · `E8Q-FS`: `3.70 Bv/s` | **`Prog-3x`: `4.07 Bv/s`** · **`Prog-4x`: `3.66 Bv/s`** (`GIST-1M` Cold-L2) | **`+87.6%` vs `ExRaBitQ-2b` · `+10.0%` vs `E8Q-FS` · `0 B` spills** |
+| **Stage-0 (`D=768/960/1536`)** | `ExRaBitQ-2b`: `9.25 dB` (`0.313 Bv/s` @768) | **`GFNI-4x`: `9.85 dB` (`+0.59 dB`)** · **`GFNI-3x`: `0.448 Bv/s` (`+43%`)** | **Wins SQNR, raw R@10 (`+1.1–1.9%`), reranks & QPS simultaneously** |
+| **Formal & Cross-ISA Parity** | Scalar IEEE-754 C++20 reference | **Scalar / AVX2 / AVX-512+GFNI / Python / WASM / CUDA `sm_89`** | **`0.0f` bit-exact · `112` Lean 4.36.0 (`16` new, `0` Classical.choice) + `6` neg** |
 
-> **Honest Regime Boundary (`T2I-200K`, `D = 200`):** 24D blocks pad `200 -> 216` while `SphereScan-8D` divides `200` cleanly (`12,461` vs `11,663 QPS`); gate `Progressive-2xGolay` to `D >= 768` where Stage-1 survival stays `<= 4%`.
+> **Honest Regime Boundaries:** (1) **`>= 4.0 bpd` Honest Kill (`~3.2 bpd` crossover):** Multi-layer `GFNI-Golay` leads through `2.0 bpd` (`+0.59 dB`), then loses to scalar `ExRaBitQ-4b` at `4.0 bpd` (`-0.74 dB`, `18.30` vs `19.04 dB`, `8×` LUT passes) — use `ExRaBitQ-4b` for `>= 4.0 bpd`. (2) **Query-time `Lambda_24` Voronoi CVP:** Exact CVP (`~300–500 ops/24D`) is `>100×` slower than `vpermb` LUT scan; `encode_g24` runs strictly offline (`0` query CVP). (3) **`D = 200` (`T2I-200K`):** 24D blocks pad `200 -> 216`; gate `Progressive` to `D >= 768` (`<= 4%` S1 survival).
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/benchmarks-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/benchmarks-light.svg">
-    <img alt="Cone-RaBitQ v3.0.0 benchmarks on GIST-1M AVX-512+GFNI L3 V-Cache IVF and RTX 4070 Ti SUPER sm_89 CUDA" src="assets/benchmarks-light.svg" width="100%">
+    <img alt="Cone-RaBitQ GIST-1M AVX-512+GFNI and RTX 4070 Ti SUPER sm_89 benchmarks" src="assets/benchmarks-light.svg" width="100%">
   </picture>
 </p>
 
 ## 60-Second Quickstart & Verification
 
 ```powershell
-# 1. C++20 header-only tests (CMake + Ninja: scalar, AVX2, AVX-512+GFNI+VBMI)
 cmake -B build -G Ninja -DCONE_RABITQ_BUILD_TESTS=ON -DCONE_RABITQ_BUILD_PYTHON=OFF
 cmake --build build && ctest --test-dir build --output-on-failure
-
-# 2. Python nanobind bindings + 61 Lean 4 / Z3 / SymPy formal certificates + parity
 uv sync --group dev && uv run pytest proofs/ tests/ -q
-
-# 3. Standalone Lean 4.36.0 proof check & JS/WASM SIMD128 suite
-lean proofs/lean/ConeRaBitQProof.lean
-node --test js/test.mjs
+(cd proofs/lean && lake build) && node --test js/test.mjs
 ```
 
-## Deep-Dive Documentation
+## Documentation & Metadata
 
-- **Core Primitives & Layout:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — `golay_leech`, `spherical_wilson`, `cone_axis`, `spherescan_codebooks`, `rotator`, `AsymmetricLatticeProof`, and directory layout.
-- **Full Benchmarks & Boundaries:** [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) — Complete `GIST-1M`, `OpenAI-1536d`, `T2I-200K`, `sm_89` CUDA, and `Faiss 1.16.1` tables plus raw `results/` manifests.
-- **Technical Report & Explorer:** [`paper/main.tex`](paper/main.tex) · [18-Page Preprint PDF](https://jordanendres.com/papers/cone-rabitq.pdf) · [Interactive Theorem Explorer](https://jordanendres.com/cone-rabitq).
-- **Agent & Verification Metadata:** [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`CITATION.cff`](CITATION.cff) · Concept DOI [`10.5281/zenodo.24975817`](https://doi.org/10.5281/zenodo.24975817) (`v2.0.0`: [`25025078`](https://doi.org/10.5281/zenodo.25025078); `v1.0.0`: [`24975818`](https://doi.org/10.5281/zenodo.24975818)).
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) · [`paper/main.tex`](paper/main.tex) · [18pp Preprint](https://jordanendres.com/papers/cone-rabitq.pdf) · [Theorem Explorer](https://jordanendres.com/cone-rabitq)
+- [`llms.txt`](llms.txt) · [`AGENTS.md`](AGENTS.md) · [`CITATION.cff`](CITATION.cff) · Concept DOI [`10.5281/zenodo.24975817`](https://doi.org/10.5281/zenodo.24975817) (`v3.0.0`: [`25184750`](https://doi.org/10.5281/zenodo.25184750); `v2.0.0`: [`25025078`](https://doi.org/10.5281/zenodo.25025078); `v1.0.0`: [`24975818`](https://doi.org/10.5281/zenodo.24975818))
 
 <details>
-<summary>BibTeX Citation (Cone-RaBitQ v3.0.0)</summary>
+<summary>BibTeX Citation (Cone-RaBitQ v3.1.0)</summary>
 
 ```bibtex
 @software{endres2026conerabitq,
   author       = {Jordan D. Endres},
-  title        = {Cone-RaBitQ v3.0.0: Cone-Axis $\alpha^*$ Projection, Exact Spherical--Wilson Bounds, Algebraic 24D GFNI-Golay/Leech \& Progressive 2xGolay Codecs, and 61 Lean 4.36.0 Proofs},
+  title        = {Cone-RaBitQ v3.1.0: Multi-Layer Algebraic 24D GFNI-Golay (1.5/2.0 bpd), Progressive Split-Slab 0.5b->2.0b SIMD/CUDA Codecs, Exact Spherical--Wilson Bounds, and 112 Lean 4.36.0 Proofs},
   year         = {2026},
   month        = dec,
-  version      = {3.0.0},
+  version      = {3.1.0},
   publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.25184750},
-  url          = {https://doi.org/10.5281/zenodo.25184750}
+  doi          = {10.5281/zenodo.24975817},
+  url          = {https://doi.org/10.5281/zenodo.24975817}
 }
 ```
 

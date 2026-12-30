@@ -1,0 +1,299 @@
+{
+  "device": "NVIDIA GeForce RTX 4070 Ti SUPER",
+  "mode": "stage0",
+  "lop3_g24_parity_mismatches_4096": 0,
+  "l2_flush_mib": 128,
+  "datasets": [
+    {
+      "dataset": "Stage0_D768",
+      "N": 524288,
+      "D": 768,
+      "metric": "cosine",
+      "elapsed_s": 4.780612199916504,
+      "rows": [
+        {
+          "method": "ExRaBitQ-2.0b",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 192,
+          "warm_ms": 0.19657599925994873,
+          "cold_ms": 0.25088000297546387,
+          "warm_bvecs_s": 2.667100775139342,
+          "cold_bvecs_s": 2.089795893582142,
+          "cold_gb_s": 417.95917871642837,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "E8Q-FS-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 96,
+          "warm_ms": 0.09929600358009338,
+          "cold_ms": 0.130048006772995,
+          "warm_bvecs_s": 5.280051372632564,
+          "cold_bvecs_s": 4.031495853028873,
+          "cold_gb_s": 419.27556871500275,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-2xGolay-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 96,
+          "warm_ms": 0.10444799810647964,
+          "cold_ms": 0.150176003575325,
+          "warm_bvecs_s": 5.019607934136889,
+          "cold_bvecs_s": 3.491156959287631,
+          "cold_gb_s": 363.0803237659136,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-3xGolay-1.5b",
+          "bits_per_dim": 1.5,
+          "bytes_per_vec": 144,
+          "warm_ms": 0.15750400722026825,
+          "cold_ms": 0.20070399343967438,
+          "warm_bvecs_s": 3.3287280066899307,
+          "cold_bvecs_s": 2.612244983344516,
+          "cold_gb_s": 397.0612374683664,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "Prog-3xGolay (0.5->1.5b, 2%)",
+          "bits_per_dim": 1.5,
+          "bytes_per_vec": 144,
+          "survivors": 10496,
+          "survivor_pct": 2.001953125,
+          "warm_ms": 0.10009600222110748,
+          "cold_ms": 0.1494079977273941,
+          "warm_bvecs_s": 5.237851546177358,
+          "cold_bvecs_s": 3.509102644937402,
+          "cold_gb_s": 210.54615869624408,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-4xGolay-2.0b",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 192,
+          "warm_ms": 0.19968000054359436,
+          "cold_ms": 0.24985599517822266,
+          "warm_bvecs_s": 2.625641018493171,
+          "cold_bvecs_s": 2.0983606962323424,
+          "cold_gb_s": 419.6721392464684,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "Prog-4xGolay (0.5->2.0b, 2%)",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 192,
+          "survivors": 10496,
+          "survivor_pct": 2.001953125,
+          "warm_ms": 0.12185599654912949,
+          "cold_ms": 0.159743994474411,
+          "warm_bvecs_s": 4.302521130247532,
+          "cold_bvecs_s": 3.282051395578345,
+          "cold_gb_s": 196.92308373470067,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        }
+      ]
+    },
+    {
+      "dataset": "Stage0_D960",
+      "N": 524288,
+      "D": 960,
+      "metric": "cosine",
+      "elapsed_s": 6.048666300019249,
+      "rows": [
+        {
+          "method": "ExRaBitQ-2.0b",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 240,
+          "warm_ms": 0.24268800020217896,
+          "cold_ms": 0.29580798745155334,
+          "warm_bvecs_s": 2.160337550942878,
+          "cold_bvecs_s": 1.772392978691512,
+          "cold_gb_s": 439.55345871549497,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "E8Q-FS-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 120,
+          "warm_ms": 0.12083200365304947,
+          "cold_ms": 0.1563200056552887,
+          "warm_bvecs_s": 4.3389829196692995,
+          "cold_bvecs_s": 3.3539405132580487,
+          "cold_gb_s": 429.3043856970302,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-2xGolay-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 120,
+          "warm_ms": 2.430975914001465,
+          "cold_ms": 0.16281600296497345,
+          "warm_bvecs_s": 0.21566976331616755,
+          "cold_bvecs_s": 3.2201257275231714,
+          "cold_gb_s": 412.17609312296594,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-3xGolay-1.5b",
+          "bits_per_dim": 1.5,
+          "bytes_per_vec": 180,
+          "warm_ms": 0.179967999458313,
+          "cold_ms": 0.22323200106620789,
+          "warm_bvecs_s": 2.913229027260726,
+          "cold_bvecs_s": 2.348623841993436,
+          "cold_gb_s": 441.541282294766,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "Prog-3xGolay (0.5->1.5b, 2%)",
+          "bits_per_dim": 1.5,
+          "bytes_per_vec": 180,
+          "survivors": 10496,
+          "survivor_pct": 2.001953125,
+          "warm_ms": 0.11776000261306763,
+          "cold_ms": 0.14745600521564484,
+          "warm_bvecs_s": 4.452173814250754,
+          "cold_bvecs_s": 3.5555554297925194,
+          "cold_gb_s": 255.99999094506137,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-4xGolay-2.0b",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 240,
+          "warm_ms": 0.2396160066127777,
+          "cold_ms": 0.29183998703956604,
+          "warm_bvecs_s": 2.1880341276501434,
+          "cold_bvecs_s": 1.796491307851244,
+          "cold_gb_s": 445.52984434710845,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "Prog-4xGolay (0.5->2.0b, 2%)",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 240,
+          "survivors": 10496,
+          "survivor_pct": 2.001953125,
+          "warm_ms": 0.14028799533843994,
+          "cold_ms": 0.1607999950647354,
+          "warm_bvecs_s": 3.7372264015546977,
+          "cold_bvecs_s": 3.2604976125088214,
+          "cold_gb_s": 234.7558281006351,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        }
+      ]
+    },
+    {
+      "dataset": "Stage0_D1536",
+      "N": 524288,
+      "D": 1536,
+      "metric": "cosine",
+      "elapsed_s": 9.636334100039676,
+      "rows": [
+        {
+          "method": "ExRaBitQ-2.0b",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 384,
+          "warm_ms": 0.36243200302124023,
+          "cold_ms": 0.4259839951992035,
+          "warm_bvecs_s": 1.4465830711127192,
+          "cold_bvecs_s": 1.2307692446398755,
+          "cold_gb_s": 482.46154389883117,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "E8Q-FS-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 192,
+          "warm_ms": 0.18649600446224213,
+          "cold_ms": 0.23449599742889404,
+          "warm_bvecs_s": 2.811255938226532,
+          "cold_bvecs_s": 2.235807884776282,
+          "cold_gb_s": 447.16157695525635,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-2xGolay-1.0b",
+          "bits_per_dim": 1.0,
+          "bytes_per_vec": 192,
+          "warm_ms": 0.19008000195026398,
+          "cold_ms": 0.2396160066127777,
+          "warm_bvecs_s": 2.758249129948896,
+          "cold_bvecs_s": 2.1880341276501434,
+          "cold_gb_s": 437.6068255300286,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-3xGolay-1.5b",
+          "bits_per_dim": 1.5,
+          "bytes_per_vec": 288,
+          "warm_ms": 0.26927998661994934,
+          "cold_ms": 0.3184640109539032,
+          "warm_bvecs_s": 1.946999502565924,
+          "cold_bvecs_s": 1.6463021941775684,
+          "cold_gb_s": 487.3054494765602,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "Prog-3xGolay (0.5->1.5b, 2%)",
+          "bits_per_dim": 1.5,
+          "bytes_per_vec": 288,
+          "survivors": 10496,
+          "survivor_pct": 2.001953125,
+          "warm_ms": 0.158720001578331,
+          "cold_ms": 0.19968000054359436,
+          "warm_bvecs_s": 3.303225773603934,
+          "cold_bvecs_s": 2.625641018493171,
+          "cold_gb_s": 283.5692299972624,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "GFNI-4xGolay-2.0b",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 384,
+          "warm_ms": 0.35020801424980164,
+          "cold_ms": 0.40038400888442993,
+          "warm_bvecs_s": 1.497075962476484,
+          "cold_bvecs_s": 1.3094628865443394,
+          "cold_gb_s": 513.3094515253811,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        },
+        {
+          "method": "Prog-4xGolay (0.5->2.0b, 2%)",
+          "bits_per_dim": 2.0,
+          "bytes_per_vec": 384,
+          "survivors": 10496,
+          "survivor_pct": 2.001953125,
+          "warm_ms": 0.1881919950246811,
+          "cold_ms": 0.22035199403762817,
+          "warm_bvecs_s": 2.7859208354278855,
+          "cold_bvecs_s": 2.379320424531627,
+          "cold_gb_s": 256.9666058494157,
+          "max_cpu_parity_diff": 0.0,
+          "local_bytes": 0
+        }
+      ]
+    }
+  ]
+}

@@ -29,9 +29,12 @@ from cone_rabitq._cone_rabitq_ext import (
     encode_extended_b,
     encode_golay_leech_batch,
     encode_spherescan_batch,
+    fourgolay_block_norm_sq,
     golay_leech_preset_info,
     golay_num_blocks24,
     golay_padded_blocks24,
+    golay_primary_weight_sum,
+    golay_stage2_weight_sum,
     is_exact_flat_hadamard_dim,
     is_kronecker_hadamard_dim,
     is_wht3_mix3_dim,
@@ -43,16 +46,18 @@ from cone_rabitq._cone_rabitq_ext import (
     score_golay_leech_blocks_scalar,
     score_plane1_candidates,
     score_progressive_2xgolay_stage2,
+    score_progressive_golay_stage2,
     score_spherescan_block32_raw,
     score_spherescan_block32_raw_scalar,
     score_spherescan_blocks,
     score_spherescan_blocks_scalar,
     spherescan_preset_info,
+    threegolay_block_norm_sq,
     twogolay_block_norm_sq,
 )
 from cone_rabitq.index import IndexConeRaBitQ
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 __all__ = [
     "BLOCK_SIZE",
@@ -83,9 +88,12 @@ __all__ = [
     "encode_extended_b",
     "encode_golay_leech_batch",
     "encode_spherescan_batch",
+    "fourgolay_block_norm_sq",
     "golay_leech_preset_info",
     "golay_num_blocks24",
     "golay_padded_blocks24",
+    "golay_primary_weight_sum",
+    "golay_stage2_weight_sum",
     "is_exact_flat_hadamard_dim",
     "is_kronecker_hadamard_dim",
     "is_wht3_mix3_dim",
@@ -97,11 +105,13 @@ __all__ = [
     "score_golay_leech_blocks_scalar",
     "score_plane1_candidates",
     "score_progressive_2xgolay_stage2",
+    "score_progressive_golay_stage2",
     "score_spherescan_block32_raw",
     "score_spherescan_block32_raw_scalar",
     "score_spherescan_blocks",
     "score_spherescan_blocks_scalar",
     "spherescan_preset_info",
     "spherical_wilson",
+    "threegolay_block_norm_sq",
     "twogolay_block_norm_sq",
 ]

@@ -216,6 +216,36 @@ def unpack_stripe64_leech_to_msgs_and_spikes(
     return msgs, spks
 
 
+def pad_sex_lut_for_gpu(
+    sex_lut_u8: npt.NDArray[np.uint8], n_groups8: int
+) -> npt.NDArray[np.uint8]:
+    """Zero-pad CPU `sex_lut` (`4*n_blk24_pad*64` B) to `n_groups8 * 2048` B for GPU SMEM load."""
+    need = n_groups8 * 2048
+    out = np.zeros(need, dtype=np.uint8)
+    n_copy = min(int(sex_lut_u8.size), need)
+    out[:n_copy] = sex_lut_u8.reshape(-1)[:n_copy]
+    return np.ascontiguousarray(out)
+
+
+def unpack_row_extra_g24_to_messages(
+    codes_row_extra: npt.NDArray[np.uint8], n: int, n_blk24_pad: int, extra_layers: int
+) -> list[npt.NDArray[np.uint16]]:
+    """Unpack contiguous row-major progressive extra layers `[m2 || ...]` into per-layer `(N, n_blk24_pad)`."""
+    n_pairs = n_blk24_pad // 2
+    row_bytes = n_pairs * 3
+    arr = codes_row_extra[: n * extra_layers * row_bytes].reshape(n, extra_layers, n_pairs, 3)
+    layers: list[npt.NDArray[np.uint16]] = []
+    for li in range(extra_layers):
+        z0 = arr[:, li, :, 0].astype(np.uint16)
+        z1 = arr[:, li, :, 1].astype(np.uint16)
+        z2 = arr[:, li, :, 2].astype(np.uint16)
+        out = np.empty((n, n_blk24_pad), dtype=np.uint16)
+        out[:, 0::2] = z0 | ((z2 & 0x0F) << 8)
+        out[:, 1::2] = z1 | ((z2 >> 4) << 8)
+        layers.append(out)
+    return layers
+
+
 class CudaGolayEngine:
     """Zero-SDK NVRTC CUDA (`sm_89`) runner for Cone-RaBitQ Golay/Leech kernels."""
 
@@ -246,6 +276,15 @@ class CudaGolayEngine:
             "k_cone_2xgolay_100b_scan",
             "k_cone_progressive_stage1_compact",
             "k_cone_progressive_stage2_refine",
+            "k_cone_g24_050b_sex_scan",
+            "k_cone_2xgolay_100b_sex_scan",
+            "k_cone_3xgolay_150b_sex_scan",
+            "k_cone_4xgolay_200b_sex_scan",
+            "k_cone_progressive_stage1_sex_compact",
+            "k_cone_progressive_3xgolay_stage2_sex_refine",
+            "k_cone_progressive_4xgolay_stage2_sex_refine",
+            "k_exrabitq_2b_scan",
+            "k_e8q_fs_1b_scan",
         ):
             fn = ctypes.c_void_p(0)
             self._check_cu(
@@ -297,6 +336,7 @@ class CudaGolayEngine:
         cu.cuModuleLoadData.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
         cu.cuModuleUnload.argtypes = [ctypes.c_void_p]
         cu.cuModuleGetFunction.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.c_char_p]
+        cu.cuFuncGetAttribute.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_int, ctypes.c_void_p]
         cu.cuMemAlloc_v2.argtypes = [ctypes.POINTER(ctypes.c_uint64), ctypes.c_size_t]
         cu.cuMemFree_v2.argtypes = [ctypes.c_uint64]
         cu.cuMemcpyHtoD_v2.argtypes = [ctypes.c_uint64, ctypes.c_void_p, ctypes.c_size_t]
@@ -425,6 +465,20 @@ class CudaGolayEngine:
 
     def sync(self) -> None:
         self._check_cu(self._cuda.cuCtxSynchronize(), "cuCtxSynchronize")
+
+    def get_kernel_attributes(self, name: str) -> dict[str, int]:
+        """Query exact compiled CUBIN attributes (`local_bytes`, `shared_bytes`, `num_regs`)."""
+        fn = self._funcs[name]
+        # CU_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES=1, LOCAL_SIZE_BYTES=3, NUM_REGS=4
+        out: dict[str, int] = {}
+        for key, attr_id in (("shared_bytes", 1), ("local_bytes", 3), ("num_regs", 4)):
+            val = ctypes.c_int(-1)
+            self._check_cu(
+                self._cuda.cuFuncGetAttribute(ctypes.byref(val), attr_id, fn),
+                f"cuFuncGetAttribute({name}, {key})",
+            )
+            out[key] = int(val.value)
+        return out
 
     def time_kernel_ms(self, fn_call: Any) -> float:
         ev0 = ctypes.c_void_p(0)

@@ -47,21 +47,33 @@ namespace cone_rabitq {
 /// Striped block width for AVX-512+GFNI+VBMI Golay/Leech FastScan (64 vectors / ZMM stripe).
 inline constexpr std::size_t kGolayBlockSize = 64;
 
-/// Supported algebraic Golay / Leech 24D sub-1-bit to 1-bit quantization presets.
+/// Supported algebraic Golay / Leech 24D sub-1-bit to 2-bit quantization presets.
 enum class GolayLeechPreset : std::uint8_t {
-    GolayG8_033b = 0,        ///< 0.333 b/d: [24, 8, 8] d_perp=4 subcode (1 B/24D, ||c||^2 = 24).
-    GolayG24_050b = 1,       ///< 0.500 b/d: Systematic G24 = [I_12 | P] (1.5 B/24D, ||c||^2 = 24).
-    LeechShape3_075b = 2,    ///< 0.750 b/d: Minimal Leech Shape-3 (2.25 B/24D, ||v||^2 = 32).
-    TwoGolay_100b = 3,       ///< 1.000 b/d: Shaped 3*c(m1)+2*c(m2) (3 B/24D, 5-value norm lattice).
-    ProgressiveTwoGolay = 4, ///< Split-slab 0.50b Stage-1 m1 -> 1.00b Stage-2 m2 (ONE 8 KiB LUT).
+    GolayG8_033b = 0,          ///< 0.333 b/d: [24, 8, 8] d_perp=4 subcode (1 B/24D, ||c||^2 = 24).
+    GolayG24_050b = 1,         ///< 0.500 b/d: Systematic G24 = [I_12 | P] (1.5 B/24D, ||c||^2 = 24).
+    LeechShape3_075b = 2,      ///< 0.750 b/d: Minimal Leech Shape-3 (2.25 B/24D, ||v||^2 = 32).
+    TwoGolay_100b = 3,         ///< 1.000 b/d: Shaped 3*c(m1)+2*c(m2) (3 B/24D, 5-value norm lattice).
+    ProgressiveTwoGolay = 4,   ///< Split-slab 0.50b Stage-1 m1 -> 1.00b Stage-2 m2 (ONE 8 KiB LUT).
+    ThreeGolay_150b = 5,       ///< 1.500 b/d: Shaped 4*c(m1)+3*c(m2)+2*c(m3) (4.5 B/24D, W=9, odd coords).
+    FourGolay_200b = 6,        ///< 2.000 b/d: Shaped 8*c(m1)+6*c(m2)+4*c(m3)+3*c(m4) (6 B/24D, W=21, odd coords).
+    ProgressiveThreeGolay = 7, ///< Split-slab 0.50b Stage-1 m1 -> 1.50b Stage-2 (m2,m3) (ONE 8 KiB LUT).
+    ProgressiveFourGolay = 8,  ///< Split-slab 0.50b Stage-1 m1 -> 2.00b Stage-2 (m2,m3,m4) (ONE 8 KiB LUT).
 };
+
+/// Fixed global integer layer weights (odd sums => every coordinate odd & non-zero => ||v||^2 >= 24).
+inline constexpr std::array<std::int32_t, 2> kTwoGolayWeights = {3, 2};
+inline constexpr std::int32_t kTwoGolayWeightSum = 5;
+inline constexpr std::array<std::int32_t, 3> kThreeGolayWeights = {4, 3, 2};
+inline constexpr std::int32_t kThreeGolayWeightSum = 9;
+inline constexpr std::array<std::int32_t, 4> kFourGolayWeights = {8, 6, 4, 3};
+inline constexpr std::int32_t kFourGolayWeightSum = 21;
 
 struct GolayLeechPresetInfo {
     GolayLeechPreset preset = GolayLeechPreset::GolayG24_050b;
     std::string_view name = "Golay-G24-0.50b";
     double bits_per_dim = 0.5;
     std::size_t block_dims = 24;
-    std::uint32_t const_block_norm_sq = 24; ///< 0 if variable (5-value lattice for 2xGolay).
+    std::uint32_t const_block_norm_sq = 24; ///< 0 if variable (multi-layer Golay lattice).
 };
 
 [[nodiscard]] constexpr GolayLeechPresetInfo golay_leech_preset_info(
@@ -77,8 +89,67 @@ struct GolayLeechPresetInfo {
             return {preset, "GFNI-2xGolay-1.000b", 1.0, 24u, 0u};
         case GolayLeechPreset::ProgressiveTwoGolay:
             return {preset, "GFNI-Progressive-2xGolay-0.50b->1.00b", 1.0, 24u, 0u};
+        case GolayLeechPreset::ThreeGolay_150b:
+            return {preset, "GFNI-3xGolay-1.500b", 1.5, 24u, 0u};
+        case GolayLeechPreset::FourGolay_200b:
+            return {preset, "GFNI-4xGolay-2.000b", 2.0, 24u, 0u};
+        case GolayLeechPreset::ProgressiveThreeGolay:
+            return {preset, "GFNI-Progressive-3xGolay-0.50b->1.50b", 1.5, 24u, 0u};
+        case GolayLeechPreset::ProgressiveFourGolay:
+            return {preset, "GFNI-Progressive-4xGolay-0.50b->2.00b", 2.0, 24u, 0u};
     }
     return {GolayLeechPreset::GolayG24_050b, "GFNI-Golay-G24-0.500b", 0.5, 24u, 24u};
+}
+
+[[nodiscard]] constexpr bool is_progressive_golay_preset(GolayLeechPreset preset) noexcept {
+    return preset == GolayLeechPreset::ProgressiveTwoGolay ||
+           preset == GolayLeechPreset::ProgressiveThreeGolay ||
+           preset == GolayLeechPreset::ProgressiveFourGolay;
+}
+
+[[nodiscard]] constexpr std::size_t golay_num_layers(GolayLeechPreset preset) noexcept {
+    switch (preset) {
+        case GolayLeechPreset::TwoGolay_100b:
+        case GolayLeechPreset::ProgressiveTwoGolay:
+            return 2u;
+        case GolayLeechPreset::ThreeGolay_150b:
+        case GolayLeechPreset::ProgressiveThreeGolay:
+            return 3u;
+        case GolayLeechPreset::FourGolay_200b:
+        case GolayLeechPreset::ProgressiveFourGolay:
+            return 4u;
+        default:
+            return 1u;
+    }
+}
+
+[[nodiscard]] constexpr std::int32_t golay_primary_weight_sum(GolayLeechPreset preset) noexcept {
+    switch (preset) {
+        case GolayLeechPreset::TwoGolay_100b:
+            return kTwoGolayWeightSum;
+        case GolayLeechPreset::ThreeGolay_150b:
+            return kThreeGolayWeightSum;
+        case GolayLeechPreset::FourGolay_200b:
+            return kFourGolayWeightSum;
+        default:
+            return 1;
+    }
+}
+
+[[nodiscard]] constexpr std::int32_t golay_stage2_weight_sum(GolayLeechPreset preset) noexcept {
+    switch (preset) {
+        case GolayLeechPreset::TwoGolay_100b:
+        case GolayLeechPreset::ProgressiveTwoGolay:
+            return kTwoGolayWeightSum;
+        case GolayLeechPreset::ThreeGolay_150b:
+        case GolayLeechPreset::ProgressiveThreeGolay:
+            return kThreeGolayWeightSum;
+        case GolayLeechPreset::FourGolay_200b:
+        case GolayLeechPreset::ProgressiveFourGolay:
+            return kFourGolayWeightSum;
+        default:
+            return 1;
+    }
 }
 
 [[nodiscard]] constexpr std::string_view active_golay_simd_backend() noexcept {
@@ -109,6 +180,10 @@ struct GolayLeechPresetInfo {
         case GolayLeechPreset::GolayG24_050b:
         case GolayLeechPreset::TwoGolay_100b:
         case GolayLeechPreset::ProgressiveTwoGolay:
+        case GolayLeechPreset::ThreeGolay_150b:
+        case GolayLeechPreset::FourGolay_200b:
+        case GolayLeechPreset::ProgressiveThreeGolay:
+        case GolayLeechPreset::ProgressiveFourGolay:
             return ((m + 1u) / 2u) * 2u;
         case GolayLeechPreset::LeechShape3_075b:
             return ((m + 3u) / 4u) * 4u;
@@ -126,6 +201,10 @@ struct GolayLeechPresetInfo {
         case GolayLeechPreset::GolayG24_050b:
         case GolayLeechPreset::TwoGolay_100b:
         case GolayLeechPreset::ProgressiveTwoGolay:
+        case GolayLeechPreset::ThreeGolay_150b:
+        case GolayLeechPreset::FourGolay_200b:
+        case GolayLeechPreset::ProgressiveThreeGolay:
+        case GolayLeechPreset::ProgressiveFourGolay:
             return (n_blk24_pad / 2u) * 3u;
         case GolayLeechPreset::LeechShape3_075b:
             return (n_blk24_pad / 2u) * 3u + (n_blk24_pad / 4u) * 3u;
@@ -263,6 +342,37 @@ struct GolayTables {
     const std::uint32_t wt = tb.g24_wt[(m1 ^ m2) & 0xFFFu];
     // ||3*c1 + 2*c2||^2 = 9*24 + 4*24 + 12*(24 - 2*wt) = 600 - 24*wt
     return 600u - 24u * wt;
+}
+
+/// Exact integer squared norm of 3xGolay block codeword `4*c(m1) + 3*c(m2) + 2*c(m3)`.
+/// Every coordinate is odd in {+-1, +-3, +-5, +-9}, so norm_sq is always in [24, 1944].
+[[nodiscard]] inline std::uint32_t threegolay_block_norm_sq(
+    std::uint16_t m1,
+    std::uint16_t m2,
+    std::uint16_t m3) noexcept {
+    const auto& tb = golay_tables();
+    const std::uint32_t d12 = tb.g24_wt[(m1 ^ m2) & 0xFFFu];
+    const std::uint32_t d13 = tb.g24_wt[(m1 ^ m3) & 0xFFFu];
+    const std::uint32_t d23 = tb.g24_wt[(m2 ^ m3) & 0xFFFu];
+    // (16+9+4)*24 + (24+16+12)*24 - 2*(24*d12 + 16*d13 + 12*d23) = 1944 - 48*d12 - 32*d13 - 24*d23
+    return 1944u - 48u * d12 - 32u * d13 - 24u * d23;
+}
+
+/// Exact integer squared norm of 4xGolay block codeword `8*c(m1) + 6*c(m2) + 4*c(m3) + 3*c(m4)`.
+/// Every coordinate is odd in {+-1, +-3, ..., +-21}, so norm_sq is always in [24, 10584].
+[[nodiscard]] inline std::uint32_t fourgolay_block_norm_sq(
+    std::uint16_t m1,
+    std::uint16_t m2,
+    std::uint16_t m3,
+    std::uint16_t m4) noexcept {
+    const auto& tb = golay_tables();
+    const std::uint32_t d12 = tb.g24_wt[(m1 ^ m2) & 0xFFFu];
+    const std::uint32_t d13 = tb.g24_wt[(m1 ^ m3) & 0xFFFu];
+    const std::uint32_t d14 = tb.g24_wt[(m1 ^ m4) & 0xFFFu];
+    const std::uint32_t d23 = tb.g24_wt[(m2 ^ m3) & 0xFFFu];
+    const std::uint32_t d24 = tb.g24_wt[(m2 ^ m4) & 0xFFFu];
+    const std::uint32_t d34 = tb.g24_wt[(m3 ^ m4) & 0xFFFu];
+    return 10584u - 192u * d12 - 128u * d13 - 96u * d14 - 96u * d23 - 72u * d24 - 48u * d34;
 }
 
 // ============================================================================
@@ -465,6 +575,120 @@ struct GolayTables {
     const double n_blk_eff = static_cast<double>(active_dims) / 24.0;
     const double alpha = std::sqrt(78.0 * n_blk_eff) / (0.826 * res_norm);
     return static_cast<float>(alpha);
+}
+
+/// Optimal analytic scale `alpha_block` for `encode_3xgolay_block` (weights 4, 3, 2).
+[[nodiscard]] inline float optimal_3xgolay_alpha(
+    std::size_t active_dims,
+    double res_norm) noexcept {
+    if (!(res_norm > 1e-12) || active_dims == 0) return 1.0f;
+    return static_cast<float>((4.0 * std::sqrt(static_cast<double>(active_dims))) /
+                              (0.674 * res_norm));
+}
+
+/// Optimal analytic scale `alpha_block` for `encode_4xgolay_block` (weights 8, 6, 4, 3).
+[[nodiscard]] inline float optimal_4xgolay_alpha(
+    std::size_t active_dims,
+    double res_norm) noexcept {
+    if (!(res_norm > 1e-12) || active_dims == 0) return 1.0f;
+    return static_cast<float>((0.90 * 8.0 * std::sqrt(static_cast<double>(active_dims))) /
+                              (0.674 * res_norm));
+}
+
+/// Shaped 3xGolay (1.5 bpd) encoder: exact integer codeword v = 4*c(m1) + 3*c(m2) + 2*c(m3).
+/// Greedy matching pursuit + 1 coordinate-descent pass (fixing m1 when `preserve_m1_exact = true`).
+[[nodiscard]] inline std::array<std::uint16_t, 3> encode_3xgolay_block(
+    const float x_sys[24],
+    float alpha_block,
+    bool preserve_m1_exact = false) noexcept {
+    const auto& tb = golay_tables();
+    float ax[24];
+    float r[24];
+    for (int j = 0; j < 24; ++j) {
+        ax[j] = alpha_block * x_sys[j];
+        r[j] = ax[j];
+    }
+
+    std::array<std::uint16_t, 3> ms{};
+    ms[0] = encode_g24_sys_block(r);
+    const std::uint32_t cw1_0 = tb.g24_bits[ms[0]];
+    for (int j = 0; j < 24; ++j) {
+        r[j] -= 4.0f * (((cw1_0 >> j) & 1u) ? -1.0f : 1.0f);
+    }
+    ms[1] = encode_g24_sys_block(r);
+    const std::uint32_t cw2_0 = tb.g24_bits[ms[1]];
+    for (int j = 0; j < 24; ++j) {
+        r[j] -= 3.0f * (((cw2_0 >> j) & 1u) ? -1.0f : 1.0f);
+    }
+    ms[2] = encode_g24_sys_block(r);
+
+    // 1 coordinate-descent refinement pass (zero accuracy drop when m1 is kept exact!)
+    const int start_l = preserve_m1_exact ? 1 : 0;
+    for (int l = start_l; l < 3; ++l) {
+        const std::uint32_t c0 = tb.g24_bits[ms[0]];
+        const std::uint32_t c1 = tb.g24_bits[ms[1]];
+        const std::uint32_t c2 = tb.g24_bits[ms[2]];
+        for (int j = 0; j < 24; ++j) {
+            float v = ax[j];
+            if (l != 0) v -= 4.0f * (((c0 >> j) & 1u) ? -1.0f : 1.0f);
+            if (l != 1) v -= 3.0f * (((c1 >> j) & 1u) ? -1.0f : 1.0f);
+            if (l != 2) v -= 2.0f * (((c2 >> j) & 1u) ? -1.0f : 1.0f);
+            r[j] = v;
+        }
+        ms[static_cast<std::size_t>(l)] = encode_g24_sys_block(r);
+    }
+    return ms;
+}
+
+/// Shaped 4xGolay (2.0 bpd) encoder: exact integer codeword v = 8*c(m1) + 6*c(m2) + 4*c(m3) + 3*c(m4).
+/// Greedy matching pursuit + 1 coordinate-descent pass (fixing m1 when `preserve_m1_exact = true`).
+[[nodiscard]] inline std::array<std::uint16_t, 4> encode_4xgolay_block(
+    const float x_sys[24],
+    float alpha_block,
+    bool preserve_m1_exact = false) noexcept {
+    const auto& tb = golay_tables();
+    float ax[24];
+    float r[24];
+    for (int j = 0; j < 24; ++j) {
+        ax[j] = alpha_block * x_sys[j];
+        r[j] = ax[j];
+    }
+
+    std::array<std::uint16_t, 4> ms{};
+    ms[0] = encode_g24_sys_block(r);
+    const std::uint32_t cw1_0 = tb.g24_bits[ms[0]];
+    for (int j = 0; j < 24; ++j) {
+        r[j] -= 8.0f * (((cw1_0 >> j) & 1u) ? -1.0f : 1.0f);
+    }
+    ms[1] = encode_g24_sys_block(r);
+    const std::uint32_t cw2_0 = tb.g24_bits[ms[1]];
+    for (int j = 0; j < 24; ++j) {
+        r[j] -= 6.0f * (((cw2_0 >> j) & 1u) ? -1.0f : 1.0f);
+    }
+    ms[2] = encode_g24_sys_block(r);
+    const std::uint32_t cw3_0 = tb.g24_bits[ms[2]];
+    for (int j = 0; j < 24; ++j) {
+        r[j] -= 4.0f * (((cw3_0 >> j) & 1u) ? -1.0f : 1.0f);
+    }
+    ms[3] = encode_g24_sys_block(r);
+
+    const int start_l = preserve_m1_exact ? 1 : 0;
+    for (int l = start_l; l < 4; ++l) {
+        const std::uint32_t c0 = tb.g24_bits[ms[0]];
+        const std::uint32_t c1 = tb.g24_bits[ms[1]];
+        const std::uint32_t c2 = tb.g24_bits[ms[2]];
+        const std::uint32_t c3 = tb.g24_bits[ms[3]];
+        for (int j = 0; j < 24; ++j) {
+            float v = ax[j];
+            if (l != 0) v -= 8.0f * (((c0 >> j) & 1u) ? -1.0f : 1.0f);
+            if (l != 1) v -= 6.0f * (((c1 >> j) & 1u) ? -1.0f : 1.0f);
+            if (l != 2) v -= 4.0f * (((c2 >> j) & 1u) ? -1.0f : 1.0f);
+            if (l != 3) v -= 3.0f * (((c3 >> j) & 1u) ? -1.0f : 1.0f);
+            r[j] = v;
+        }
+        ms[static_cast<std::size_t>(l)] = encode_g24_sys_block(r);
+    }
+    return ms;
 }
 
 // ============================================================================
@@ -991,78 +1215,107 @@ inline void pack_leech_shape3_row(
     const std::uint8_t* row_codes,
     const std::uint8_t* sex_lut,
     std::size_t n_blk24_pad) noexcept {
-#if CONE_RABITQ_HAS_AVX512_GFNI_VBMI
-    const __m512i vL1 = _mm512_set1_epi64(static_cast<long long>(detail::kGfniG24SextetLo[1]));
-    const __m512i vL2 = _mm512_set1_epi64(static_cast<long long>(detail::kGfniG24SextetLo[2]));
-    const __m512i vL3 = _mm512_set1_epi64(static_cast<long long>(detail::kGfniG24SextetLo[3]));
-    const __m512i vHA1 = _mm512_set1_epi64(static_cast<long long>(detail::kGfniG24SextetHiA[1]));
-    const __m512i vHA2 = _mm512_set1_epi64(static_cast<long long>(detail::kGfniG24SextetHiA[2]));
-    const __m512i vHA3 = _mm512_set1_epi64(static_cast<long long>(detail::kGfniG24SextetHiA[3]));
-    const __m512i v3F = _mm512_set1_epi8(63);
-    const std::size_t n_pairs = n_blk24_pad / 2u;
-    std::int32_t acc0 = 0, acc1 = 0, acc2 = 0, acc3 = 0;
-    alignas(64) std::uint8_t lo64[64] = {};
-    alignas(64) std::uint8_t hi64[64] = {};
-    alignas(64) std::uint8_t s0[64], s1[64], s2[64], s3[64];
-    for (std::size_t p0 = 0; p0 < n_pairs; p0 += 32u) {
-        const std::size_t p_cnt = std::min<std::size_t>(32u, n_pairs - p0);
-        const std::size_t b_cnt = p_cnt * 2u;
-        for (std::size_t p = 0; p < p_cnt; ++p) {
-            const std::uint8_t* rp = row_codes + (p0 + p) * 3u;
-            const std::uint8_t z2 = rp[2];
-            lo64[2u * p + 0u] = rp[0];
-            lo64[2u * p + 1u] = rp[1];
-            hi64[2u * p + 0u] = z2;
-            hi64[2u * p + 1u] = static_cast<std::uint8_t>(z2 >> 4u);
-        }
-        const __m512i vlo = _mm512_load_si512(lo64);
-        const __m512i vhi = _mm512_load_si512(hi64);
-        _mm512_store_si512(s0, _mm512_and_si512(vlo, v3F));
-        _mm512_store_si512(
-            s1, _mm512_xor_si512(
-                    _mm512_gf2p8affine_epi64_epi8(vlo, vL1, 0),
-                    _mm512_gf2p8affine_epi64_epi8(vhi, vHA1, 0)));
-        _mm512_store_si512(
-            s2, _mm512_xor_si512(
-                    _mm512_gf2p8affine_epi64_epi8(vlo, vL2, 0),
-                    _mm512_gf2p8affine_epi64_epi8(vhi, vHA2, 0)));
-        _mm512_store_si512(
-            s3, _mm512_xor_si512(
-                    _mm512_gf2p8affine_epi64_epi8(vlo, vL3, 0),
-                    _mm512_gf2p8affine_epi64_epi8(vhi, vHA3, 0)));
-        const std::size_t b_base = p0 * 2u;
-        for (std::size_t b = 0; b < b_cnt; ++b) {
-            const std::uint8_t* lb = sex_lut + (4u * (b_base + b)) * 64u;
-            acc0 += lb[0u + s0[b]];
-            acc1 += lb[64u + s1[b]];
-            acc2 += lb[128u + s2[b]];
-            acc3 += lb[192u + s3[b]];
-        }
-    }
-    return (acc0 + acc1) + (acc2 + acc3);
-#else
+    // Zero-stack-array, 4-way unrolled L1-resident table lookup (avoids store-to-load stalls
+    // from scalar-to-ZMM stack bouncing and is ~4x faster per survivor than bouncing via ZMM).
     const auto& tb = golay_tables();
     const std::size_t n_pairs = n_blk24_pad / 2u;
-    std::int32_t acc = 0;
+    std::int32_t acc0 = 0, acc1 = 0, acc2 = 0, acc3 = 0;
     for (std::size_t p = 0; p < n_pairs; ++p) {
         const std::uint8_t z0 = row_codes[3u * p + 0u];
         const std::uint8_t z1 = row_codes[3u * p + 1u];
         const std::uint8_t z2 = row_codes[3u * p + 2u];
-        const std::uint16_t ma =
-            static_cast<std::uint16_t>(z0 | (static_cast<std::uint16_t>(z2 & 0x0Fu) << 8u));
-        const std::uint16_t mb =
-            static_cast<std::uint16_t>(z1 | (static_cast<std::uint16_t>(z2 >> 4u) << 8u));
-        const std::uint32_t cwa = tb.g24_bits[ma];
-        const std::uint32_t cwb = tb.g24_bits[mb];
+        const std::uint32_t cwa = tb.g24_bits[static_cast<std::size_t>(z0) |
+                                              (static_cast<std::size_t>(z2 & 0x0Fu) << 8u)];
+        const std::uint32_t cwb = tb.g24_bits[static_cast<std::size_t>(z1) |
+                                              (static_cast<std::size_t>(z2 >> 4u) << 8u)];
         const std::uint8_t* la = sex_lut + (8u * p) * 64u;
         const std::uint8_t* lb = la + 256u;
-        acc += la[0u + (cwa & 63u)] + la[64u + ((cwa >> 6u) & 63u)] +
-               la[128u + ((cwa >> 12u) & 63u)] + la[192u + ((cwa >> 18u) & 63u)];
-        acc += lb[0u + (cwb & 63u)] + lb[64u + ((cwb >> 6u) & 63u)] +
-               lb[128u + ((cwb >> 12u) & 63u)] + lb[192u + ((cwb >> 18u) & 63u)];
+        acc0 += la[0u + (cwa & 63u)] + lb[0u + (cwb & 63u)];
+        acc1 += la[64u + ((cwa >> 6u) & 63u)] + lb[64u + ((cwb >> 6u) & 63u)];
+        acc2 += la[128u + ((cwa >> 12u) & 63u)] + lb[128u + ((cwb >> 12u) & 63u)];
+        acc3 += la[192u + ((cwa >> 18u) & 63u)] + lb[192u + ((cwb >> 18u) & 63u)];
     }
-    return acc;
-#endif
+    return (acc0 + acc1) + (acc2 + acc3);
+}
+
+/// Fused single-pass row scorer for 2 extra layers `[m2 || m3]` (`3*a2 + 2*a3`) touching each
+/// `sex_lut` cache line ONCE per pair.
+[[nodiscard]] inline std::int32_t score_g24_row2_weighted_raw(
+    const std::uint8_t* row_m2,
+    const std::uint8_t* row_m3,
+    std::int32_t w2,
+    std::int32_t w3,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad) noexcept {
+    const auto& tb = golay_tables();
+    const std::size_t n_pairs = n_blk24_pad / 2u;
+    std::int32_t a2 = 0, a3 = 0;
+    for (std::size_t p = 0; p < n_pairs; ++p) {
+        const std::uint8_t* la = sex_lut + (8u * p) * 64u;
+        const std::uint8_t* lb = la + 256u;
+
+        const std::uint8_t u0 = row_m2[3u * p + 0u], u1 = row_m2[3u * p + 1u], u2 = row_m2[3u * p + 2u];
+        const std::uint32_t c2a = tb.g24_bits[static_cast<std::size_t>(u0) | (static_cast<std::size_t>(u2 & 0x0Fu) << 8u)];
+        const std::uint32_t c2b = tb.g24_bits[static_cast<std::size_t>(u1) | (static_cast<std::size_t>(u2 >> 4u) << 8u)];
+        a2 += la[0u + (c2a & 63u)] + la[64u + ((c2a >> 6u) & 63u)] +
+              la[128u + ((c2a >> 12u) & 63u)] + la[192u + ((c2a >> 18u) & 63u)] +
+              lb[0u + (c2b & 63u)] + lb[64u + ((c2b >> 6u) & 63u)] +
+              lb[128u + ((c2b >> 12u) & 63u)] + lb[192u + ((c2b >> 18u) & 63u)];
+
+        const std::uint8_t v0 = row_m3[3u * p + 0u], v1 = row_m3[3u * p + 1u], v2 = row_m3[3u * p + 2u];
+        const std::uint32_t c3a = tb.g24_bits[static_cast<std::size_t>(v0) | (static_cast<std::size_t>(v2 & 0x0Fu) << 8u)];
+        const std::uint32_t c3b = tb.g24_bits[static_cast<std::size_t>(v1) | (static_cast<std::size_t>(v2 >> 4u) << 8u)];
+        a3 += la[0u + (c3a & 63u)] + la[64u + ((c3a >> 6u) & 63u)] +
+              la[128u + ((c3a >> 12u) & 63u)] + la[192u + ((c3a >> 18u) & 63u)] +
+              lb[0u + (c3b & 63u)] + lb[64u + ((c3b >> 6u) & 63u)] +
+              lb[128u + ((c3b >> 12u) & 63u)] + lb[192u + ((c3b >> 18u) & 63u)];
+    }
+    return w2 * a2 + w3 * a3;
+}
+
+/// Fused single-pass row scorer for 3 extra layers `[m2 || m3 || m4]` (`6*a2 + 4*a3 + 3*a4`)
+/// touching each `sex_lut` cache line ONCE per pair.
+[[nodiscard]] inline std::int32_t score_g24_row3_weighted_raw(
+    const std::uint8_t* row_m2,
+    const std::uint8_t* row_m3,
+    const std::uint8_t* row_m4,
+    std::int32_t w2,
+    std::int32_t w3,
+    std::int32_t w4,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad) noexcept {
+    const auto& tb = golay_tables();
+    const std::size_t n_pairs = n_blk24_pad / 2u;
+    std::int32_t a2 = 0, a3 = 0, a4 = 0;
+    for (std::size_t p = 0; p < n_pairs; ++p) {
+        const std::uint8_t* la = sex_lut + (8u * p) * 64u;
+        const std::uint8_t* lb = la + 256u;
+
+        const std::uint8_t u0 = row_m2[3u * p + 0u], u1 = row_m2[3u * p + 1u], u2 = row_m2[3u * p + 2u];
+        const std::uint32_t c2a = tb.g24_bits[static_cast<std::size_t>(u0) | (static_cast<std::size_t>(u2 & 0x0Fu) << 8u)];
+        const std::uint32_t c2b = tb.g24_bits[static_cast<std::size_t>(u1) | (static_cast<std::size_t>(u2 >> 4u) << 8u)];
+        a2 += la[0u + (c2a & 63u)] + la[64u + ((c2a >> 6u) & 63u)] +
+              la[128u + ((c2a >> 12u) & 63u)] + la[192u + ((c2a >> 18u) & 63u)] +
+              lb[0u + (c2b & 63u)] + lb[64u + ((c2b >> 6u) & 63u)] +
+              lb[128u + ((c2b >> 12u) & 63u)] + lb[192u + ((c2b >> 18u) & 63u)];
+
+        const std::uint8_t v0 = row_m3[3u * p + 0u], v1 = row_m3[3u * p + 1u], v2 = row_m3[3u * p + 2u];
+        const std::uint32_t c3a = tb.g24_bits[static_cast<std::size_t>(v0) | (static_cast<std::size_t>(v2 & 0x0Fu) << 8u)];
+        const std::uint32_t c3b = tb.g24_bits[static_cast<std::size_t>(v1) | (static_cast<std::size_t>(v2 >> 4u) << 8u)];
+        a3 += la[0u + (c3a & 63u)] + la[64u + ((c3a >> 6u) & 63u)] +
+              la[128u + ((c3a >> 12u) & 63u)] + la[192u + ((c3a >> 18u) & 63u)] +
+              lb[0u + (c3b & 63u)] + lb[64u + ((c3b >> 6u) & 63u)] +
+              lb[128u + ((c3b >> 12u) & 63u)] + lb[192u + ((c3b >> 18u) & 63u)];
+
+        const std::uint8_t w0 = row_m4[3u * p + 0u], w1 = row_m4[3u * p + 1u], w2b = row_m4[3u * p + 2u];
+        const std::uint32_t c4a = tb.g24_bits[static_cast<std::size_t>(w0) | (static_cast<std::size_t>(w2b & 0x0Fu) << 8u)];
+        const std::uint32_t c4b = tb.g24_bits[static_cast<std::size_t>(w1) | (static_cast<std::size_t>(w2b >> 4u) << 8u)];
+        a4 += la[0u + (c4a & 63u)] + la[64u + ((c4a >> 6u) & 63u)] +
+              la[128u + ((c4a >> 12u) & 63u)] + la[192u + ((c4a >> 18u) & 63u)] +
+              lb[0u + (c4b & 63u)] + lb[64u + ((c4b >> 6u) & 63u)] +
+              lb[128u + ((c4b >> 12u) & 63u)] + lb[192u + ((c4b >> 18u) & 63u)];
+    }
+    return w2 * a2 + w3 * a3 + w4 * a4;
 }
 
 [[nodiscard]] inline std::int32_t score_leech_shape3_row_raw(
@@ -1097,6 +1350,32 @@ inline void pack_leech_shape3_row(
     const std::int32_t a1 = score_g24_row_raw(row_m1, sex_lut, n_blk24_pad);
     const std::int32_t a2 = score_g24_row_raw(row_m2, sex_lut, n_blk24_pad);
     return 3 * a1 + 2 * a2;
+}
+
+[[nodiscard]] inline std::int32_t score_3xgolay_row_raw(
+    const std::uint8_t* row_m1,
+    const std::uint8_t* row_m2,
+    const std::uint8_t* row_m3,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad) noexcept {
+    const std::int32_t a1 = score_g24_row_raw(row_m1, sex_lut, n_blk24_pad);
+    const std::int32_t a2 = score_g24_row_raw(row_m2, sex_lut, n_blk24_pad);
+    const std::int32_t a3 = score_g24_row_raw(row_m3, sex_lut, n_blk24_pad);
+    return 4 * a1 + 3 * a2 + 2 * a3;
+}
+
+[[nodiscard]] inline std::int32_t score_4xgolay_row_raw(
+    const std::uint8_t* row_m1,
+    const std::uint8_t* row_m2,
+    const std::uint8_t* row_m3,
+    const std::uint8_t* row_m4,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad) noexcept {
+    const std::int32_t a1 = score_g24_row_raw(row_m1, sex_lut, n_blk24_pad);
+    const std::int32_t a2 = score_g24_row_raw(row_m2, sex_lut, n_blk24_pad);
+    const std::int32_t a3 = score_g24_row_raw(row_m3, sex_lut, n_blk24_pad);
+    const std::int32_t a4 = score_g24_row_raw(row_m4, sex_lut, n_blk24_pad);
+    return 8 * a1 + 6 * a2 + 4 * a3 + 3 * a4;
 }
 
 // ============================================================================
@@ -1193,6 +1472,45 @@ inline void score_2xgolay_block64_raw_scalar(
     score_g24_block64_raw_scalar(stripe_m2, sex_lut, n_blk24_pad, a2);
     for (std::size_t v = 0; v < 64u; ++v) {
         out64[v] = 3 * a1[v] + 2 * a2[v];
+    }
+}
+
+inline void score_3xgolay_block64_raw_scalar(
+    const std::uint8_t* stripe_m1,
+    const std::uint8_t* stripe_m2,
+    const std::uint8_t* stripe_m3,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad,
+    std::int32_t out64[64]) noexcept {
+    std::int32_t a1[64];
+    std::int32_t a2[64];
+    std::int32_t a3[64];
+    score_g24_block64_raw_scalar(stripe_m1, sex_lut, n_blk24_pad, a1);
+    score_g24_block64_raw_scalar(stripe_m2, sex_lut, n_blk24_pad, a2);
+    score_g24_block64_raw_scalar(stripe_m3, sex_lut, n_blk24_pad, a3);
+    for (std::size_t v = 0; v < 64u; ++v) {
+        out64[v] = 4 * a1[v] + 3 * a2[v] + 2 * a3[v];
+    }
+}
+
+inline void score_4xgolay_block64_raw_scalar(
+    const std::uint8_t* stripe_m1,
+    const std::uint8_t* stripe_m2,
+    const std::uint8_t* stripe_m3,
+    const std::uint8_t* stripe_m4,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad,
+    std::int32_t out64[64]) noexcept {
+    std::int32_t a1[64];
+    std::int32_t a2[64];
+    std::int32_t a3[64];
+    std::int32_t a4[64];
+    score_g24_block64_raw_scalar(stripe_m1, sex_lut, n_blk24_pad, a1);
+    score_g24_block64_raw_scalar(stripe_m2, sex_lut, n_blk24_pad, a2);
+    score_g24_block64_raw_scalar(stripe_m3, sex_lut, n_blk24_pad, a3);
+    score_g24_block64_raw_scalar(stripe_m4, sex_lut, n_blk24_pad, a4);
+    for (std::size_t v = 0; v < 64u; ++v) {
+        out64[v] = 8 * a1[v] + 6 * a2[v] + 4 * a3[v] + 3 * a4[v];
     }
 }
 
@@ -1580,6 +1898,154 @@ inline void score_2xgolay_block64_raw_zmm_avx512(
     sum3 = _mm512_add_epi32(_mm512_add_epi32(x3, _mm512_slli_epi32(x3, 1)), _mm512_slli_epi32(y3, 1));
 }
 
+/// Helper: expand one G24 half-block (`z_lo`, `z_hi`) against preloaded LUT registers `t0..t3`.
+inline void accum_g24_half_avx512(
+    __m512i z_lo,
+    __m512i z_hi,
+    __m512i vL1,
+    __m512i vL2,
+    __m512i vL3,
+    __m512i vH1,
+    __m512i vH2,
+    __m512i vH3,
+    __m512i t0,
+    __m512i t1,
+    __m512i t2,
+    __m512i t3,
+    __m512i v00FF,
+    __m512i& acc_e,
+    __m512i& acc_o) noexcept {
+    const __m512i s1 = _mm512_xor_si512(
+        _mm512_gf2p8affine_epi64_epi8(z_lo, vL1, 0),
+        _mm512_gf2p8affine_epi64_epi8(z_hi, vH1, 0));
+    const __m512i s2 = _mm512_xor_si512(
+        _mm512_gf2p8affine_epi64_epi8(z_lo, vL2, 0),
+        _mm512_gf2p8affine_epi64_epi8(z_hi, vH2, 0));
+    const __m512i s3 = _mm512_xor_si512(
+        _mm512_gf2p8affine_epi64_epi8(z_lo, vL3, 0),
+        _mm512_gf2p8affine_epi64_epi8(z_hi, vH3, 0));
+    widen4_u8_to_u16_avx512(
+        _mm512_permutexvar_epi8(z_lo, t0), _mm512_permutexvar_epi8(s1, t1),
+        _mm512_permutexvar_epi8(s2, t2), _mm512_permutexvar_epi8(s3, t3),
+        v00FF, acc_e, acc_o);
+}
+
+/// Zero-spill weighted 2-layer AVX-512+GFNI+VBMI pair pass: computes `w1*a1 + w2*a2`
+/// keeping strictly <= 24 ZMMs live inside the inner loop (0 stack spills on AVX-512!).
+inline void score_2xgolay_weighted_raw_zmm_avx512(
+    const std::uint8_t* stripe_a,
+    const std::uint8_t* stripe_b,
+    std::int32_t w_a,
+    std::int32_t w_b,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad,
+    __m512i& sum0,
+    __m512i& sum1,
+    __m512i& sum2,
+    __m512i& sum3) noexcept {
+    const __m512i vL1 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetLo[1]));
+    const __m512i vL2 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetLo[2]));
+    const __m512i vL3 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetLo[3]));
+    const __m512i vHA1 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetHiA[1]));
+    const __m512i vHA2 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetHiA[2]));
+    const __m512i vHA3 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetHiA[3]));
+    const __m512i vHB1 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetHiB[1]));
+    const __m512i vHB2 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetHiB[2]));
+    const __m512i vHB3 = _mm512_set1_epi64(static_cast<long long>(kGfniG24SextetHiB[3]));
+    const __m512i v00FF = _mm512_set1_epi16(0x00FF);
+
+    const std::size_t n_pairs = n_blk24_pad / 2u;
+    __m512i x0 = _mm512_setzero_si512(), x1 = _mm512_setzero_si512();
+    __m512i x2 = _mm512_setzero_si512(), x3 = _mm512_setzero_si512();
+    __m512i y0 = _mm512_setzero_si512(), y1 = _mm512_setzero_si512();
+    __m512i y2 = _mm512_setzero_si512(), y3 = _mm512_setzero_si512();
+
+    for (std::size_t p0 = 0; p0 < n_pairs; p0 += 32u) {
+        const std::size_t p_end = std::min(n_pairs, p0 + 32u);
+        __m512i a1_e = _mm512_setzero_si512(), a1_o = _mm512_setzero_si512();
+        __m512i a2_e = _mm512_setzero_si512(), a2_o = _mm512_setzero_si512();
+        for (std::size_t pair = p0; pair < p_end; ++pair) {
+            const std::uint8_t* p1 = stripe_a + pair * 3u * 64u;
+            const std::uint8_t* p2 = stripe_b + pair * 3u * 64u;
+            const __m512i u0 = _mm512_loadu_si512(p1 + 0u);
+            const __m512i u1 = _mm512_loadu_si512(p1 + 64u);
+            const __m512i u2 = _mm512_loadu_si512(p1 + 128u);
+            const __m512i w0 = _mm512_loadu_si512(p2 + 0u);
+            const __m512i w1 = _mm512_loadu_si512(p2 + 64u);
+            const __m512i w2 = _mm512_loadu_si512(p2 + 128u);
+
+            const std::uint8_t* la = sex_lut + (8u * pair) * 64u;
+            const std::uint8_t* lb = la + 256u;
+
+            const __m512i ta0 = _mm512_loadu_si512(la + 0u);
+            const __m512i ta1 = _mm512_loadu_si512(la + 64u);
+            const __m512i ta2 = _mm512_loadu_si512(la + 128u);
+            const __m512i ta3 = _mm512_loadu_si512(la + 192u);
+            accum_g24_half_avx512(u0, u2, vL1, vL2, vL3, vHA1, vHA2, vHA3, ta0, ta1, ta2, ta3, v00FF, a1_e, a1_o);
+            accum_g24_half_avx512(w0, w2, vL1, vL2, vL3, vHA1, vHA2, vHA3, ta0, ta1, ta2, ta3, v00FF, a2_e, a2_o);
+
+            const __m512i tb0 = _mm512_loadu_si512(lb + 0u);
+            const __m512i tb1 = _mm512_loadu_si512(lb + 64u);
+            const __m512i tb2 = _mm512_loadu_si512(lb + 128u);
+            const __m512i tb3 = _mm512_loadu_si512(lb + 192u);
+            accum_g24_half_avx512(u1, u2, vL1, vL2, vL3, vHB1, vHB2, vHB3, tb0, tb1, tb2, tb3, v00FF, a1_e, a1_o);
+            accum_g24_half_avx512(w1, w2, vL1, vL2, vL3, vHB1, vHB2, vHB3, tb0, tb1, tb2, tb3, v00FF, a2_e, a2_o);
+        }
+        flush_even_odd_u16_to_4xi32_avx512(a1_e, a1_o, x0, x1, x2, x3);
+        flush_even_odd_u16_to_4xi32_avx512(a2_e, a2_o, y0, y1, y2, y3);
+    }
+
+    const __m512i vwa = _mm512_set1_epi32(w_a);
+    const __m512i vwb = _mm512_set1_epi32(w_b);
+    sum0 = _mm512_add_epi32(_mm512_mullo_epi32(x0, vwa), _mm512_mullo_epi32(y0, vwb));
+    sum1 = _mm512_add_epi32(_mm512_mullo_epi32(x1, vwa), _mm512_mullo_epi32(y1, vwb));
+    sum2 = _mm512_add_epi32(_mm512_mullo_epi32(x2, vwa), _mm512_mullo_epi32(y2, vwb));
+    sum3 = _mm512_add_epi32(_mm512_mullo_epi32(x3, vwa), _mm512_mullo_epi32(y3, vwb));
+}
+
+/// Zero-spill AVX-512+GFNI+VBMI `ThreeGolay_150b` (4*a1 + 3*a2 + 2*a3) -> 4 x `int32` ZMMs.
+/// Decomposes into 2 zero-spill L1D-hot passes (`4*a1 + 3*a2` then `+ 2*a3`) keeping <= 24 ZMMs live!
+inline void score_3xgolay_block64_raw_zmm_avx512(
+    const std::uint8_t* stripe_m1,
+    const std::uint8_t* stripe_m2,
+    const std::uint8_t* stripe_m3,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad,
+    __m512i& sum0,
+    __m512i& sum1,
+    __m512i& sum2,
+    __m512i& sum3) noexcept {
+    __m512i p0, p1, p2, p3;
+    score_2xgolay_weighted_raw_zmm_avx512(stripe_m1, stripe_m2, 4, 3, sex_lut, n_blk24_pad, sum0, sum1, sum2, sum3);
+    score_g24_block64_raw_zmm_avx512(stripe_m3, sex_lut, n_blk24_pad, p0, p1, p2, p3);
+    sum0 = _mm512_add_epi32(sum0, _mm512_slli_epi32(p0, 1));
+    sum1 = _mm512_add_epi32(sum1, _mm512_slli_epi32(p1, 1));
+    sum2 = _mm512_add_epi32(sum2, _mm512_slli_epi32(p2, 1));
+    sum3 = _mm512_add_epi32(sum3, _mm512_slli_epi32(p3, 1));
+}
+
+/// Zero-spill AVX-512+GFNI+VBMI `FourGolay_200b` (8*a1 + 6*a2 + 4*a3 + 3*a4) -> 4 x `int32` ZMMs.
+/// Decomposes into 2 zero-spill L1D-hot passes (`8*a1 + 6*a2` then `+ 4*a3 + 3*a4`) keeping <= 24 ZMMs live!
+inline void score_4xgolay_block64_raw_zmm_avx512(
+    const std::uint8_t* stripe_m1,
+    const std::uint8_t* stripe_m2,
+    const std::uint8_t* stripe_m3,
+    const std::uint8_t* stripe_m4,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad,
+    __m512i& sum0,
+    __m512i& sum1,
+    __m512i& sum2,
+    __m512i& sum3) noexcept {
+    __m512i q0, q1, q2, q3;
+    score_2xgolay_weighted_raw_zmm_avx512(stripe_m1, stripe_m2, 8, 6, sex_lut, n_blk24_pad, sum0, sum1, sum2, sum3);
+    score_2xgolay_weighted_raw_zmm_avx512(stripe_m3, stripe_m4, 4, 3, sex_lut, n_blk24_pad, q0, q1, q2, q3);
+    sum0 = _mm512_add_epi32(sum0, q0);
+    sum1 = _mm512_add_epi32(sum1, q1);
+    sum2 = _mm512_add_epi32(sum2, q2);
+    sum3 = _mm512_add_epi32(sum3, q3);
+}
+
 } // namespace detail
 #endif
 
@@ -1656,6 +2122,48 @@ inline void score_2xgolay_block64_raw(
 #endif
 }
 
+inline void score_3xgolay_block64_raw(
+    const std::uint8_t* stripe_m1,
+    const std::uint8_t* stripe_m2,
+    const std::uint8_t* stripe_m3,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad,
+    std::int32_t out64[64]) noexcept {
+#if CONE_RABITQ_HAS_AVX512_GFNI_VBMI
+    __m512i s0, s1, s2, s3;
+    detail::score_3xgolay_block64_raw_zmm_avx512(
+        stripe_m1, stripe_m2, stripe_m3, sex_lut, n_blk24_pad, s0, s1, s2, s3);
+    _mm512_storeu_si512(out64 + 0, s0);
+    _mm512_storeu_si512(out64 + 16, s1);
+    _mm512_storeu_si512(out64 + 32, s2);
+    _mm512_storeu_si512(out64 + 48, s3);
+#else
+    score_3xgolay_block64_raw_scalar(stripe_m1, stripe_m2, stripe_m3, sex_lut, n_blk24_pad, out64);
+#endif
+}
+
+inline void score_4xgolay_block64_raw(
+    const std::uint8_t* stripe_m1,
+    const std::uint8_t* stripe_m2,
+    const std::uint8_t* stripe_m3,
+    const std::uint8_t* stripe_m4,
+    const std::uint8_t* sex_lut,
+    std::size_t n_blk24_pad,
+    std::int32_t out64[64]) noexcept {
+#if CONE_RABITQ_HAS_AVX512_GFNI_VBMI
+    __m512i s0, s1, s2, s3;
+    detail::score_4xgolay_block64_raw_zmm_avx512(
+        stripe_m1, stripe_m2, stripe_m3, stripe_m4, sex_lut, n_blk24_pad, s0, s1, s2, s3);
+    _mm512_storeu_si512(out64 + 0, s0);
+    _mm512_storeu_si512(out64 + 16, s1);
+    _mm512_storeu_si512(out64 + 32, s2);
+    _mm512_storeu_si512(out64 + 48, s3);
+#else
+    score_4xgolay_block64_raw_scalar(
+        stripe_m1, stripe_m2, stripe_m3, stripe_m4, sex_lut, n_blk24_pad, out64);
+#endif
+}
+
 // ============================================================================
 // 6. High-Level Cone-RaBitQ Batch Encoder & Scorer (Theorem 1 + Theorem 2)
 // ============================================================================
@@ -1669,11 +2177,18 @@ struct GolayLeechEncodedBatch {
     std::size_t n_blk24_pad = 0;
     std::size_t num_blocks = 0;
 
-    /// Primary striped 64-vector codes (G8, G24, LeechShape3, or m1 for 2xGolay/Progressive).
+    /// Primary striped 64-vector codes (G8, G24, LeechShape3, or m1 for k-xGolay/Progressive).
     std::vector<std::uint8_t> codes_stripe;
-    /// Secondary striped 64-vector codes (`m2` for `TwoGolay_100b`).
+    /// Secondary striped 64-vector codes (`m2` for `TwoGolay_100b`, `ThreeGolay_150b`, `FourGolay_200b`).
     std::vector<std::uint8_t> codes_stripe_m2;
-    /// Compact row-major secondary codes (`m2` for `ProgressiveTwoGolay`, `3*(n_blk24_pad/2)` B/vec).
+    /// Tertiary striped 64-vector codes (`m3` for `ThreeGolay_150b`, `FourGolay_200b`).
+    std::vector<std::uint8_t> codes_stripe_m3;
+    /// Quaternary striped 64-vector codes (`m4` for `FourGolay_200b`).
+    std::vector<std::uint8_t> codes_stripe_m4;
+    /// Compact contiguous row-major refinement codes for Progressive presets:
+    ///   - `ProgressiveTwoGolay`:   `[m2]`          (`1 * 3*(n_blk24_pad/2)` B/vec)
+    ///   - `ProgressiveThreeGolay`: `[m2 || m3]`    (`2 * 3*(n_blk24_pad/2)` B/vec)
+    ///   - `ProgressiveFourGolay`:  `[m2 || m3 || m4]` (`3 * 3*(n_blk24_pad/2)` B/vec)
     std::vector<std::uint8_t> codes_row_m2;
 
     /// Primary estimator metadata (padded to `num_blocks * 64` for branchless SIMD loads).
@@ -1723,11 +2238,21 @@ struct GolayLeechEncodedBatch {
     const std::size_t n_pairs = out.n_blk24_pad / 2u;
 
     const std::size_t primary_bpv = golay_primary_bytes_per_vec(out.n_blk24_pad, preset);
+    const std::size_t layer_row_bytes = n_pairs * 3u;
+    const std::size_t layer_stripe_bytes = out.num_blocks * layer_row_bytes * kGolayBlockSize;
     out.codes_stripe.assign(out.num_blocks * primary_bpv * kGolayBlockSize, std::uint8_t{0});
     if (preset == GolayLeechPreset::TwoGolay_100b) {
-        out.codes_stripe_m2.assign(out.num_blocks * (n_pairs * 3u) * kGolayBlockSize, std::uint8_t{0});
-    } else if (preset == GolayLeechPreset::ProgressiveTwoGolay) {
-        out.codes_row_m2.assign(num_vectors * (n_pairs * 3u), std::uint8_t{0});
+        out.codes_stripe_m2.assign(layer_stripe_bytes, std::uint8_t{0});
+    } else if (preset == GolayLeechPreset::ThreeGolay_150b) {
+        out.codes_stripe_m2.assign(layer_stripe_bytes, std::uint8_t{0});
+        out.codes_stripe_m3.assign(layer_stripe_bytes, std::uint8_t{0});
+    } else if (preset == GolayLeechPreset::FourGolay_200b) {
+        out.codes_stripe_m2.assign(layer_stripe_bytes, std::uint8_t{0});
+        out.codes_stripe_m3.assign(layer_stripe_bytes, std::uint8_t{0});
+        out.codes_stripe_m4.assign(layer_stripe_bytes, std::uint8_t{0});
+    } else if (is_progressive_golay_preset(preset)) {
+        const std::size_t extra_layers = golay_num_layers(preset) - 1u;
+        out.codes_row_m2.assign(num_vectors * extra_layers * layer_row_bytes, std::uint8_t{0});
     }
 
     out.scales.assign(pad_n, 0.0f);
@@ -1738,7 +2263,7 @@ struct GolayLeechEncodedBatch {
     out.alignment_c.assign(pad_n, 0.0f);
     out.tan_theta.assign(pad_n, 100.0f);
 
-    if (preset == GolayLeechPreset::ProgressiveTwoGolay) {
+    if (is_progressive_golay_preset(preset)) {
         out.scales_s2.assign(pad_n, 0.0f);
         out.c_est_raw_s2.assign(pad_n, 0.0f);
         out.alignment_c_s2.assign(pad_n, 0.0f);
@@ -1761,6 +2286,8 @@ struct GolayLeechEncodedBatch {
     std::vector<std::uint8_t> g8_buf(out.n_blk24_pad, 0);
     std::vector<std::uint16_t> m1_buf(out.n_blk24_pad, 0);
     std::vector<std::uint16_t> m2_buf(out.n_blk24_pad, 0);
+    std::vector<std::uint16_t> m3_buf(out.n_blk24_pad, 0);
+    std::vector<std::uint16_t> m4_buf(out.n_blk24_pad, 0);
     std::vector<std::uint8_t> spk_buf(out.n_blk24_pad, 0);
 
     for (std::size_t i = 0; i < num_vectors; ++i) {
@@ -1787,7 +2314,7 @@ struct GolayLeechEncodedBatch {
             out.c_est_raw[i] = 0.0f;
             out.alignment_c[i] = 1.0f;
             out.tan_theta[i] = 0.0f;
-            if (preset == GolayLeechPreset::ProgressiveTwoGolay) {
+            if (is_progressive_golay_preset(preset)) {
                 out.scales_s2[i] = 0.0f;
                 out.c_est_raw_s2[i] = 0.0f;
                 out.alignment_c_s2[i] = 1.0f;
@@ -1875,7 +2402,8 @@ struct GolayLeechEncodedBatch {
             out.c_est_raw[i] = static_cast<float>(sc * dot_mo);
             out.alignment_c[i] = static_cast<float>(c_align);
             out.tan_theta[i] = static_cast<float>(compute_tan_from_alignment(c_align));
-        } else {
+        } else if (preset == GolayLeechPreset::TwoGolay_100b ||
+                   preset == GolayLeechPreset::ProgressiveTwoGolay) {
             // TwoGolay_100b OR ProgressiveTwoGolay (exact integer codeword 3*c(m1) + 2*c(m2))
             std::fill(m1_buf.begin(), m1_buf.end(), std::uint16_t{0});
             std::fill(m2_buf.begin(), m2_buf.end(), std::uint16_t{0});
@@ -1918,10 +2446,9 @@ struct GolayLeechEncodedBatch {
                 out.alignment_c[i] = static_cast<float>(c12);
                 out.tan_theta[i] = static_cast<float>(compute_tan_from_alignment(c12));
             } else {
-                // ProgressiveTwoGolay: Stage-1 in primary fields, Stage-2 in _s2 + row-major m2!
                 pack_g24_row(
                     m2_buf, out.n_blk24_pad,
-                    std::span<std::uint8_t>(out.codes_row_m2.data() + i * (n_pairs * 3u), n_pairs * 3u));
+                    std::span<std::uint8_t>(out.codes_row_m2.data() + i * layer_row_bytes, layer_row_bytes));
                 const double o1_norm = std::sqrt(static_cast<double>(24u * out.n_blk24));
                 const double c1 = (dot_r1 > 1e-12)
                                       ? std::clamp(dot_r1 / (r_norm * o1_norm), 1e-6, 1.0)
@@ -1936,6 +2463,141 @@ struct GolayLeechEncodedBatch {
                 out.c_est_raw_s2[i] = static_cast<float>(sc12 * dot_m12);
                 out.alignment_c_s2[i] = static_cast<float>(c12);
                 out.tan_theta_s2[i] = static_cast<float>(compute_tan_from_alignment(c12));
+            }
+        } else if (preset == GolayLeechPreset::ThreeGolay_150b ||
+                   preset == GolayLeechPreset::ProgressiveThreeGolay) {
+            // ThreeGolay_150b OR ProgressiveThreeGolay: v3 = 4*c(m1) + 3*c(m2) + 2*c(m3)
+            std::fill(m1_buf.begin(), m1_buf.end(), std::uint16_t{0});
+            std::fill(m2_buf.begin(), m2_buf.end(), std::uint16_t{0});
+            std::fill(m3_buf.begin(), m3_buf.end(), std::uint16_t{0});
+            const float alpha_blk = optimal_3xgolay_alpha(rot_dims, r_norm);
+            double dot_r1 = 0.0, dot_m1 = 0.0;
+            double dot_r3 = 0.0, dot_m3 = 0.0;
+            std::uint64_t norm3_sq = 0;
+            for (std::size_t b = 0; b < out.n_blk24; ++b) {
+                const float* rb = r_rot.data() + 24u * b;
+                const float* mb = mu_rot.data() + 24u * b;
+                const auto ms = encode_3xgolay_block(rb, alpha_blk, preserve_m1_exact);
+                m1_buf[b] = ms[0];
+                m2_buf[b] = ms[1];
+                m3_buf[b] = ms[2];
+                const std::uint32_t cw1 = tb.g24_bits[ms[0]];
+                const std::uint32_t cw2 = tb.g24_bits[ms[1]];
+                const std::uint32_t cw3 = tb.g24_bits[ms[2]];
+                norm3_sq += threegolay_block_norm_sq(ms[0], ms[1], ms[2]);
+                for (std::size_t j = 0; j < 24u; ++j) {
+                    const double c1 = ((cw1 >> j) & 1u) ? -1.0 : 1.0;
+                    const double c2 = ((cw2 >> j) & 1u) ? -1.0 : 1.0;
+                    const double c3 = ((cw3 >> j) & 1u) ? -1.0 : 1.0;
+                    const double v3 = 4.0 * c1 + 3.0 * c2 + 2.0 * c3;
+                    dot_r1 += static_cast<double>(rb[j]) * c1;
+                    dot_m1 += static_cast<double>(mb[j]) * c1;
+                    dot_r3 += static_cast<double>(rb[j]) * v3;
+                    dot_m3 += static_cast<double>(mb[j]) * v3;
+                }
+            }
+            pack_g24_into_stripe64(m1_buf, i, out.n_blk24_pad, out.codes_stripe);
+            const double o3_norm = std::sqrt(static_cast<double>(norm3_sq));
+            const double c3_al = (dot_r3 > 1e-12 && o3_norm > 0.0)
+                                     ? std::clamp(dot_r3 / (r_norm * o3_norm), 1e-6, 1.0)
+                                     : 1e-6;
+            const double sc3 = (dot_r3 > 1e-12) ? (r_nsq / dot_r3) : 0.0;
+
+            if (preset == GolayLeechPreset::ThreeGolay_150b) {
+                pack_g24_into_stripe64(m2_buf, i, out.n_blk24_pad, out.codes_stripe_m2);
+                pack_g24_into_stripe64(m3_buf, i, out.n_blk24_pad, out.codes_stripe_m3);
+                out.scales[i] = static_cast<float>(sc3);
+                out.c_est_raw[i] = static_cast<float>(sc3 * dot_m3);
+                out.alignment_c[i] = static_cast<float>(c3_al);
+                out.tan_theta[i] = static_cast<float>(compute_tan_from_alignment(c3_al));
+            } else {
+                std::uint8_t* dst = out.codes_row_m2.data() + i * 2u * layer_row_bytes;
+                pack_g24_row(m2_buf, out.n_blk24_pad, std::span<std::uint8_t>(dst, layer_row_bytes));
+                pack_g24_row(m3_buf, out.n_blk24_pad, std::span<std::uint8_t>(dst + layer_row_bytes, layer_row_bytes));
+                const double o1_norm = std::sqrt(static_cast<double>(24u * out.n_blk24));
+                const double c1_al = (dot_r1 > 1e-12)
+                                         ? std::clamp(dot_r1 / (r_norm * o1_norm), 1e-6, 1.0)
+                                         : 1e-6;
+                const double sc1 = (dot_r1 > 1e-12) ? (r_nsq / dot_r1) : 0.0;
+                out.scales[i] = static_cast<float>(sc1);
+                out.c_est_raw[i] = static_cast<float>(sc1 * dot_m1);
+                out.alignment_c[i] = static_cast<float>(c1_al);
+                out.tan_theta[i] = static_cast<float>(compute_tan_from_alignment(c1_al));
+
+                out.scales_s2[i] = static_cast<float>(sc3);
+                out.c_est_raw_s2[i] = static_cast<float>(sc3 * dot_m3);
+                out.alignment_c_s2[i] = static_cast<float>(c3_al);
+                out.tan_theta_s2[i] = static_cast<float>(compute_tan_from_alignment(c3_al));
+            }
+        } else {
+            // FourGolay_200b OR ProgressiveFourGolay: v4 = 8*c(m1) + 6*c(m2) + 4*c(m3) + 3*c(m4)
+            std::fill(m1_buf.begin(), m1_buf.end(), std::uint16_t{0});
+            std::fill(m2_buf.begin(), m2_buf.end(), std::uint16_t{0});
+            std::fill(m3_buf.begin(), m3_buf.end(), std::uint16_t{0});
+            std::fill(m4_buf.begin(), m4_buf.end(), std::uint16_t{0});
+            const float alpha_blk = optimal_4xgolay_alpha(rot_dims, r_norm);
+            double dot_r1 = 0.0, dot_m1 = 0.0;
+            double dot_r4 = 0.0, dot_m4 = 0.0;
+            std::uint64_t norm4_sq = 0;
+            for (std::size_t b = 0; b < out.n_blk24; ++b) {
+                const float* rb = r_rot.data() + 24u * b;
+                const float* mb = mu_rot.data() + 24u * b;
+                const auto ms = encode_4xgolay_block(rb, alpha_blk, preserve_m1_exact);
+                m1_buf[b] = ms[0];
+                m2_buf[b] = ms[1];
+                m3_buf[b] = ms[2];
+                m4_buf[b] = ms[3];
+                const std::uint32_t cw1 = tb.g24_bits[ms[0]];
+                const std::uint32_t cw2 = tb.g24_bits[ms[1]];
+                const std::uint32_t cw3 = tb.g24_bits[ms[2]];
+                const std::uint32_t cw4 = tb.g24_bits[ms[3]];
+                norm4_sq += fourgolay_block_norm_sq(ms[0], ms[1], ms[2], ms[3]);
+                for (std::size_t j = 0; j < 24u; ++j) {
+                    const double c1 = ((cw1 >> j) & 1u) ? -1.0 : 1.0;
+                    const double c2 = ((cw2 >> j) & 1u) ? -1.0 : 1.0;
+                    const double c3 = ((cw3 >> j) & 1u) ? -1.0 : 1.0;
+                    const double c4 = ((cw4 >> j) & 1u) ? -1.0 : 1.0;
+                    const double v4 = 8.0 * c1 + 6.0 * c2 + 4.0 * c3 + 3.0 * c4;
+                    dot_r1 += static_cast<double>(rb[j]) * c1;
+                    dot_m1 += static_cast<double>(mb[j]) * c1;
+                    dot_r4 += static_cast<double>(rb[j]) * v4;
+                    dot_m4 += static_cast<double>(mb[j]) * v4;
+                }
+            }
+            pack_g24_into_stripe64(m1_buf, i, out.n_blk24_pad, out.codes_stripe);
+            const double o4_norm = std::sqrt(static_cast<double>(norm4_sq));
+            const double c4_al = (dot_r4 > 1e-12 && o4_norm > 0.0)
+                                     ? std::clamp(dot_r4 / (r_norm * o4_norm), 1e-6, 1.0)
+                                     : 1e-6;
+            const double sc4 = (dot_r4 > 1e-12) ? (r_nsq / dot_r4) : 0.0;
+
+            if (preset == GolayLeechPreset::FourGolay_200b) {
+                pack_g24_into_stripe64(m2_buf, i, out.n_blk24_pad, out.codes_stripe_m2);
+                pack_g24_into_stripe64(m3_buf, i, out.n_blk24_pad, out.codes_stripe_m3);
+                pack_g24_into_stripe64(m4_buf, i, out.n_blk24_pad, out.codes_stripe_m4);
+                out.scales[i] = static_cast<float>(sc4);
+                out.c_est_raw[i] = static_cast<float>(sc4 * dot_m4);
+                out.alignment_c[i] = static_cast<float>(c4_al);
+                out.tan_theta[i] = static_cast<float>(compute_tan_from_alignment(c4_al));
+            } else {
+                std::uint8_t* dst = out.codes_row_m2.data() + i * 3u * layer_row_bytes;
+                pack_g24_row(m2_buf, out.n_blk24_pad, std::span<std::uint8_t>(dst, layer_row_bytes));
+                pack_g24_row(m3_buf, out.n_blk24_pad, std::span<std::uint8_t>(dst + layer_row_bytes, layer_row_bytes));
+                pack_g24_row(m4_buf, out.n_blk24_pad, std::span<std::uint8_t>(dst + 2u * layer_row_bytes, layer_row_bytes));
+                const double o1_norm = std::sqrt(static_cast<double>(24u * out.n_blk24));
+                const double c1_al = (dot_r1 > 1e-12)
+                                         ? std::clamp(dot_r1 / (r_norm * o1_norm), 1e-6, 1.0)
+                                         : 1e-6;
+                const double sc1 = (dot_r1 > 1e-12) ? (r_nsq / dot_r1) : 0.0;
+                out.scales[i] = static_cast<float>(sc1);
+                out.c_est_raw[i] = static_cast<float>(sc1 * dot_m1);
+                out.alignment_c[i] = static_cast<float>(c1_al);
+                out.tan_theta[i] = static_cast<float>(compute_tan_from_alignment(c1_al));
+
+                out.scales_s2[i] = static_cast<float>(sc4);
+                out.c_est_raw_s2[i] = static_cast<float>(sc4 * dot_m4);
+                out.alignment_c_s2[i] = static_cast<float>(c4_al);
+                out.tan_theta_s2[i] = static_cast<float>(compute_tan_from_alignment(c4_al));
             }
         }
     }
@@ -1962,9 +2624,8 @@ inline void score_golay_leech_batch(
     }
     const std::size_t bpv = golay_primary_bytes_per_vec(batch.n_blk24_pad, batch.preset);
     const std::size_t m2_bpv = (batch.n_blk24_pad / 2u) * 3u;
-    const double lo_eff = (batch.preset == GolayLeechPreset::TwoGolay_100b)
-                              ? (5.0 * static_cast<double>(lo_total))
-                              : static_cast<double>(lo_total);
+    const double lo_eff =
+        static_cast<double>(golay_primary_weight_sum(batch.preset)) * static_cast<double>(lo_total);
 
     alignas(64) std::int32_t raw64[64];
     for (std::size_t blk = 0; blk < batch.num_blocks; ++blk) {
@@ -1976,7 +2637,7 @@ inline void score_golay_leech_batch(
                 score_g8_block64_raw(p1, sex_lut.data(), batch.n_blk24_pad, raw64);
             }
         } else if (batch.preset == GolayLeechPreset::GolayG24_050b ||
-                   batch.preset == GolayLeechPreset::ProgressiveTwoGolay) {
+                   is_progressive_golay_preset(batch.preset)) {
             if (force_scalar) {
                 score_g24_block64_raw_scalar(p1, sex_lut.data(), batch.n_blk24_pad, raw64);
             } else {
@@ -1990,7 +2651,7 @@ inline void score_golay_leech_batch(
                 score_leech_shape3_block64_raw(
                     p1, sex_lut.data(), spk_lut.data(), batch.n_blk24_pad, raw64);
             }
-        } else {
+        } else if (batch.preset == GolayLeechPreset::TwoGolay_100b) {
             const std::uint8_t* p2 =
                 batch.codes_stripe_m2.data() + blk * m2_bpv * kGolayBlockSize;
             if (force_scalar) {
@@ -1998,6 +2659,28 @@ inline void score_golay_leech_batch(
                     p1, p2, sex_lut.data(), batch.n_blk24_pad, raw64);
             } else {
                 score_2xgolay_block64_raw(p1, p2, sex_lut.data(), batch.n_blk24_pad, raw64);
+            }
+        } else if (batch.preset == GolayLeechPreset::ThreeGolay_150b) {
+            const std::size_t off = blk * m2_bpv * kGolayBlockSize;
+            const std::uint8_t* p2 = batch.codes_stripe_m2.data() + off;
+            const std::uint8_t* p3 = batch.codes_stripe_m3.data() + off;
+            if (force_scalar) {
+                score_3xgolay_block64_raw_scalar(
+                    p1, p2, p3, sex_lut.data(), batch.n_blk24_pad, raw64);
+            } else {
+                score_3xgolay_block64_raw(p1, p2, p3, sex_lut.data(), batch.n_blk24_pad, raw64);
+            }
+        } else {
+            const std::size_t off = blk * m2_bpv * kGolayBlockSize;
+            const std::uint8_t* p2 = batch.codes_stripe_m2.data() + off;
+            const std::uint8_t* p3 = batch.codes_stripe_m3.data() + off;
+            const std::uint8_t* p4 = batch.codes_stripe_m4.data() + off;
+            if (force_scalar) {
+                score_4xgolay_block64_raw_scalar(
+                    p1, p2, p3, p4, sex_lut.data(), batch.n_blk24_pad, raw64);
+            } else {
+                score_4xgolay_block64_raw(
+                    p1, p2, p3, p4, sex_lut.data(), batch.n_blk24_pad, raw64);
             }
         }
 
@@ -2032,9 +2715,83 @@ inline void score_golay_leech_batch(
     const std::uint8_t* row_m2 = batch.codes_row_m2.data() + idx * row_bytes;
     const std::int32_t raw_a2 = score_g24_row_raw(row_m2, sex_lut.data(), batch.n_blk24_pad);
     const std::int32_t raw_a12 = 3 * raw_a1 + 2 * raw_a2;
-    const double inner12 = delta * static_cast<double>(raw_a12) + 5.0 * lo_total;
-    return static_cast<double>(batch.scales_s2[idx]) * inner12 -
-           alpha * static_cast<double>(batch.c_est_raw_s2[idx]);
+    const double delta_d = static_cast<double>(static_cast<float>(delta));
+    const double lo_eff = 5.0 * static_cast<double>(static_cast<float>(lo_total));
+    const double bias_d = static_cast<double>(static_cast<float>(-alpha));
+    const double inner12 = delta_d * static_cast<double>(raw_a12) + lo_eff;
+    return static_cast<double>(batch.scales_s2[idx]) * inner12 +
+           bias_d * static_cast<double>(batch.c_est_raw_s2[idx]);
+}
+
+/// Progressive Stage-2 refinement for `ProgressiveThreeGolay` (`0.50b -> 1.50b`):
+/// reuses `sex_lut` and `raw_a1`, reads contiguous `[m2 || m3]` (`2 * row_bytes`),
+/// and computes `s3 * (9 * lo_total + delta * (4*a1 + 3*a2 + 2*a3)) - alpha * c3_est_raw`.
+[[nodiscard]] inline double score_progressive_3xgolay_stage2_candidate(
+    const GolayLeechEncodedBatch& batch,
+    std::size_t idx,
+    std::int32_t raw_a1,
+    std::span<const std::uint8_t> sex_lut,
+    double delta,
+    double lo_total,
+    double alpha) noexcept {
+    const std::size_t row_bytes = (batch.n_blk24_pad / 2u) * 3u;
+    const std::uint8_t* row_extra = batch.codes_row_m2.data() + idx * 2u * row_bytes;
+    const std::int32_t raw_23 = score_g24_row2_weighted_raw(
+        row_extra, row_extra + row_bytes, 3, 2, sex_lut.data(), batch.n_blk24_pad);
+    const std::int32_t raw_a123 = 4 * raw_a1 + raw_23;
+    const double delta_d = static_cast<double>(static_cast<float>(delta));
+    const double lo_eff = 9.0 * static_cast<double>(static_cast<float>(lo_total));
+    const double bias_d = static_cast<double>(static_cast<float>(-alpha));
+    const double inner = delta_d * static_cast<double>(raw_a123) + lo_eff;
+    return static_cast<double>(batch.scales_s2[idx]) * inner +
+           bias_d * static_cast<double>(batch.c_est_raw_s2[idx]);
+}
+
+/// Progressive Stage-2 refinement for `ProgressiveFourGolay` (`0.50b -> 2.00b`):
+/// reuses `sex_lut` and `raw_a1`, reads contiguous `[m2 || m3 || m4]` (`3 * row_bytes`),
+/// and computes `s4 * (21 * lo_total + delta * (8*a1 + 6*a2 + 4*a3 + 3*a4)) - alpha * c4_est_raw`.
+[[nodiscard]] inline double score_progressive_4xgolay_stage2_candidate(
+    const GolayLeechEncodedBatch& batch,
+    std::size_t idx,
+    std::int32_t raw_a1,
+    std::span<const std::uint8_t> sex_lut,
+    double delta,
+    double lo_total,
+    double alpha) noexcept {
+    const std::size_t row_bytes = (batch.n_blk24_pad / 2u) * 3u;
+    const std::uint8_t* row_extra = batch.codes_row_m2.data() + idx * 3u * row_bytes;
+    const std::int32_t raw_234 = score_g24_row3_weighted_raw(
+        row_extra, row_extra + row_bytes, row_extra + 2u * row_bytes,
+        6, 4, 3, sex_lut.data(), batch.n_blk24_pad);
+    const std::int32_t raw_a1234 = 8 * raw_a1 + raw_234;
+    const double delta_d = static_cast<double>(static_cast<float>(delta));
+    const double lo_eff = 21.0 * static_cast<double>(static_cast<float>(lo_total));
+    const double bias_d = static_cast<double>(static_cast<float>(-alpha));
+    const double inner = delta_d * static_cast<double>(raw_a1234) + lo_eff;
+    return static_cast<double>(batch.scales_s2[idx]) * inner +
+           bias_d * static_cast<double>(batch.c_est_raw_s2[idx]);
+}
+
+/// Generic Progressive Stage-2 dispatcher (`ProgressiveTwoGolay`, `ProgressiveThreeGolay`,
+/// `ProgressiveFourGolay`) returning exact `float` matching `score_golay_leech_batch`.
+[[nodiscard]] inline double score_progressive_golay_stage2_candidate(
+    const GolayLeechEncodedBatch& batch,
+    std::size_t idx,
+    std::int32_t raw_a1,
+    std::span<const std::uint8_t> sex_lut,
+    double delta,
+    double lo_total,
+    double alpha) noexcept {
+    if (batch.preset == GolayLeechPreset::ProgressiveThreeGolay) {
+        return score_progressive_3xgolay_stage2_candidate(
+            batch, idx, raw_a1, sex_lut, delta, lo_total, alpha);
+    }
+    if (batch.preset == GolayLeechPreset::ProgressiveFourGolay) {
+        return score_progressive_4xgolay_stage2_candidate(
+            batch, idx, raw_a1, sex_lut, delta, lo_total, alpha);
+    }
+    return score_progressive_2xgolay_stage2_candidate(
+        batch, idx, raw_a1, sex_lut, delta, lo_total, alpha);
 }
 
 } // namespace cone_rabitq

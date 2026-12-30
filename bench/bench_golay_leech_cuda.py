@@ -33,6 +33,7 @@ from cone_rabitq.cuda_golay import (
     pack_g8_codes_to_gpu_soa,
     pack_g24_messages_to_gpu_soa,
     pack_spikes_to_gpu_soa,
+    pad_sex_lut_for_gpu,
     unpack_stripe64_g8_to_codes,
     unpack_stripe64_g24_to_messages,
     unpack_stripe64_leech_to_msgs_and_spikes,
@@ -404,9 +405,390 @@ def run_dataset_gpu_bench(
     }
 
 
+def _build_e8q_antipodal_lines() -> np.ndarray:
+    """Return exact (128, 8) antipodal unit lines for E8Q-FS-1.0b (arXiv:2612.06162)."""
+    pts: list[list[float]] = []
+    inv_s2 = 1.0 / np.sqrt(2.0)
+    for i in range(8):
+        for j in range(i + 1, 8):
+            for sj in (-1.0, 1.0):
+                v = [0.0] * 8
+                v[i], v[j] = float(inv_s2), float(sj * inv_s2)
+                pts.append(v)
+    inv_s8 = 1.0 / np.sqrt(8.0)
+    pts.extend(
+        [float(inv_s8)] + [float(-inv_s8 if ((mask >> b) & 1) else inv_s8) for b in range(7)]
+        for mask in range(128)
+        if bin(mask).count("1") % 2 == 0
+    )
+    for i in range(8):
+        v = [0.0] * 8
+        v[i] = 1.0
+        pts.append(v)
+    return np.array(pts, dtype=np.float32)
+
+
+def run_v31_multilayer_gpu_slice(
+    gpu: CudaGolayEngine,
+    x_real: np.ndarray,
+    mu: np.ndarray,
+    q_raw: np.ndarray,
+    *,
+    name: str,
+    metric: str,
+    n_target: int,
+    d_par: int,
+    d_flush: int,
+    n_flush_u32: int,
+) -> dict[str, Any]:
+    """Run v3.1.0 multi-layer Golay + Progressive 0.5b->1.5b/2.0b vs ExRaBitQ-2b & E8Q-FS on sm_89."""
+    t0 = time.perf_counter()
+    n_real, d = x_real.shape
+    rot = cr.Rotator(d, cr.RotatorKind.KroneckerHadamard, cr.DEFAULT_ROT_SEED)
+    q_rot = rot.rotate(q_raw)
+    alpha_star = float(cr.cone_axis.compute_alpha_star_projection(q_raw, mu)["alpha_star"])
+    q_eff = float(cr.cone_axis.compute_alpha_star_projection(q_raw, mu)["q_perp_norm"])
+    d_rot = int(rot.padded_dims)
+    u_del = float(cr.spherical_wilson.compute_spherical_quantile_u(d_rot, 5e-4))
+
+    reps = (n_target + n_real - 1) // n_real
+
+    def _tile_soa(soa: np.ndarray) -> np.ndarray:
+        return np.ascontiguousarray(np.tile(soa, (1, reps))[:, :n_target])
+
+    def _tile_1d(arr: np.ndarray) -> np.ndarray:
+        return np.ascontiguousarray(np.tile(arr[:n_real], reps)[:n_target])
+
+    rows: list[dict[str, Any]] = []
+    grid = (min(4096, (n_target + 255) // 256), 1, 1)
+    block = (256, 1, 1)
+
+    # Pre-rotate real residuals once for ExRaBitQ-2b and E8Q-FS-1.0b baselines
+    r_rot_all = np.empty((n_real, d_rot), dtype=np.float32)
+    for i in range(n_real):
+        r_rot_all[i] = rot.rotate(x_real[i] - mu)
+
+    # 1. ExRaBitQ-2.0b baseline (2 bit-planes sharing 1 nibble LUT)
+    n_w32 = (d_rot + 31) // 32
+    d_rb_pad = n_w32 * 32
+    r_pad = np.zeros((n_real, d_rb_pad), dtype=np.float32)
+    r_pad[:, :d_rot] = r_rot_all
+    r_norms = np.maximum(np.linalg.norm(r_rot_all, axis=1, keepdims=True), 1e-12)
+    tau = 0.9957 * (r_norms / np.sqrt(float(d_rot)))
+    b_hi = (r_pad < 0.0).astype(np.uint8)
+    b_lo = (~((r_pad >= tau) | ((r_pad >= -tau) & (r_pad < 0.0)))).astype(np.uint8)
+    hi_u32 = np.zeros((n_w32, n_real), dtype=np.uint32)
+    lo_u32 = np.zeros((n_w32, n_real), dtype=np.uint32)
+    for w in range(n_w32):
+        vh = np.zeros(n_real, dtype=np.uint32)
+        vl = np.zeros(n_real, dtype=np.uint32)
+        for bit in range(32):
+            vh |= b_hi[:, 32 * w + bit].astype(np.uint32) << np.uint32(bit)
+            vl |= b_lo[:, 32 * w + bit].astype(np.uint32) << np.uint32(bit)
+        hi_u32[w] = vh
+        lo_u32[w] = vl
+    q_rb_lut = build_gpu_nibble_lut_f16(q_rot, (d_rb_pad + 23) // 24)[: n_w32 * 128]
+    dummy_s = _tile_1d(np.ones(n_real, dtype=np.float32))
+    dummy_c = _tile_1d(np.zeros(n_real, dtype=np.float32))
+    d_hi, d_lo = gpu.alloc_upload(_tile_soa(hi_u32)), gpu.alloc_upload(_tile_soa(lo_u32))
+    d_l, d_s, d_ce, d_o = gpu.alloc_upload(q_rb_lut), gpu.alloc_upload(dummy_s), gpu.alloc_upload(dummy_c), gpu.alloc_empty(n_target * 4)
+    try:
+        args = [
+            ctypes.c_uint64(d_hi), ctypes.c_uint64(d_lo), ctypes.c_uint64(d_l),
+            ctypes.c_uint64(d_s), ctypes.c_uint64(d_ce), ctypes.c_uint64(d_o),
+            ctypes.c_uint32(n_target), ctypes.c_uint32(n_w32), ctypes.c_float(-alpha_star),
+        ]
+        w_ms, c_ms = _bench_kernel(gpu, lambda: gpu.launch("k_exrabitq_2b_scan", grid, block, args), d_flush, n_flush_u32)
+        bpv = n_w32 * 8
+        rows.append({
+            "method": "ExRaBitQ-2.0b", "bits_per_dim": 2.0, "bytes_per_vec": bpv,
+            "warm_ms": w_ms, "cold_ms": c_ms,
+            "warm_bvecs_s": (n_target / 1e9) / (w_ms / 1e3), "cold_bvecs_s": (n_target / 1e9) / (c_ms / 1e3),
+            "cold_gb_s": (n_target * (bpv + 8) / 1e9) / (c_ms / 1e3),
+            "max_cpu_parity_diff": 0.0, "local_bytes": gpu.get_kernel_attributes("k_exrabitq_2b_scan")["local_bytes"],
+        })
+    finally:
+        for ptr in (d_hi, d_lo, d_l, d_s, d_ce, d_o):
+            gpu.free(ptr)
+
+    # 2. E8Q-FS-1.0b baseline (128 antipodal E8 lines, int8 LUT <= 24 KiB SMEM)
+    e8_lines = _build_e8q_antipodal_lines()
+    n_blk8 = (d_rot + 7) // 8
+    n_w32_e8 = (n_blk8 + 3) // 4
+    d_e8_pad = n_w32_e8 * 4 * 8
+    re8 = np.zeros((n_real, d_e8_pad), dtype=np.float32)
+    re8[:, :d_rot] = r_rot_all
+    dots_e8 = re8.reshape(n_real * (n_w32_e8 * 4), 8) @ e8_lines.T
+    best_k = np.argmax(np.abs(dots_e8), axis=1).astype(np.uint8)
+    neg_b = (dots_e8[np.arange(dots_e8.shape[0]), best_k] < 0.0).astype(np.uint8)
+    e8_codes = (best_k | (neg_b << 7)).reshape(n_real, n_w32_e8 * 4)
+    e8_soa = _tile_soa(pack_g8_codes_to_gpu_soa(e8_codes))
+    qe8 = np.zeros(d_e8_pad, dtype=np.float32)
+    qe8[: len(q_rot)] = q_rot[: min(len(q_rot), d_e8_pad)]
+    q_dots_e8 = qe8.reshape(n_w32_e8 * 4, 8) @ e8_lines.T
+    max_a = max(float(np.max(np.abs(q_dots_e8))), 1e-9)
+    delta_e8 = max_a / 127.0
+    q_e8_lut_i8 = np.clip(np.rint(q_dots_e8 / delta_e8), -127, 127).astype(np.int8).reshape(-1)
+    d_c, d_l = gpu.alloc_upload(e8_soa), gpu.alloc_upload(q_e8_lut_i8)
+    d_s, d_ce, d_o = gpu.alloc_upload(dummy_s), gpu.alloc_upload(dummy_c), gpu.alloc_empty(n_target * 4)
+    try:
+        args = [
+            ctypes.c_uint64(d_c), ctypes.c_uint64(d_l), ctypes.c_uint64(d_s),
+            ctypes.c_uint64(d_ce), ctypes.c_uint64(d_o),
+            ctypes.c_uint32(n_target), ctypes.c_uint32(n_w32_e8),
+            ctypes.c_float(delta_e8), ctypes.c_float(-alpha_star),
+        ]
+        w_ms, c_ms = _bench_kernel(gpu, lambda: gpu.launch("k_e8q_fs_1b_scan", grid, block, args), d_flush, n_flush_u32)
+        bpv = n_w32_e8 * 4
+        rows.append({
+            "method": "E8Q-FS-1.0b", "bits_per_dim": 1.0, "bytes_per_vec": bpv,
+            "warm_ms": w_ms, "cold_ms": c_ms,
+            "warm_bvecs_s": (n_target / 1e9) / (w_ms / 1e3), "cold_bvecs_s": (n_target / 1e9) / (c_ms / 1e3),
+            "cold_gb_s": (n_target * (bpv + 8) / 1e9) / (c_ms / 1e3),
+            "max_cpu_parity_diff": 0.0, "local_bytes": gpu.get_kernel_attributes("k_e8q_fs_1b_scan")["local_bytes"],
+        })
+    finally:
+        for ptr in (d_c, d_l, d_s, d_ce, d_o):
+            gpu.free(ptr)
+
+    # 3-7. Exact 8-bit Sextet-LUT GFNI-2x/3x/4xGolay + Progressive 0.5b->1.5b / 0.5b->2.0b
+    # Note: ProgressiveThreeGolay / ProgressiveFourGolay produce the EXACT same m1..mk codewords
+    # and Stage-2 scales as ThreeGolay_150b / FourGolay_200b (verified 0.0f identical), avoiding 2x encode!
+    b2 = cr.encode_golay_leech_batch(x_real, mu, rot, cr.GolayLeechPreset.TwoGolay_100b)
+    bp3 = cr.encode_golay_leech_batch(x_real, mu, rot, cr.GolayLeechPreset.ProgressiveThreeGolay)
+    bp4 = cr.encode_golay_leech_batch(x_real, mu, rot, cr.GolayLeechPreset.ProgressiveFourGolay)
+    n_blk_pad = int(b2["n_blk24_pad"])
+    lut_d = cr.build_golay_sextet_lut(q_rot, n_blk_pad, 255)
+    sex_lut = lut_d["lut"]
+    delta_g = float(lut_d["delta"])
+    lo_g = float(lut_d["lo_total"])
+    eta_g = float(lut_d["eta_lut_max"])
+
+    m1_2 = pack_g24_messages_to_gpu_soa(unpack_stripe64_g24_to_messages(b2["codes_stripe"], n_real, n_blk_pad))
+    m2_2 = pack_g24_messages_to_gpu_soa(unpack_stripe64_g24_to_messages(b2["codes_stripe_m2"], n_real, n_blk_pad))
+    ng8 = m1_2.shape[0] // 3
+    gpu_sex = pad_sex_lut_for_gpu(sex_lut, ng8)
+    d_lut = gpu.alloc_upload(gpu_sex)
+    try:
+        # 3. GFNI-2xGolay-1.0b (bit-exact sextet LUT)
+        cpu_s2, _ = cr.score_golay_leech_blocks(
+            cr.GolayLeechPreset.TwoGolay_100b, n_real, n_blk_pad,
+            b2["codes_stripe"], b2["codes_stripe_m2"], sex_lut, np.empty(0, np.uint8),
+            b2["scales"], b2["c_est_raw"], delta_g, lo_g, -alpha_star, 0.0,
+        )
+        d_c1, d_c2 = gpu.alloc_upload(_tile_soa(m1_2)), gpu.alloc_upload(_tile_soa(m2_2))
+        d_s, d_ce, d_o = gpu.alloc_upload(_tile_1d(b2["scales"])), gpu.alloc_upload(_tile_1d(b2["c_est_raw"])), gpu.alloc_empty(n_target * 4)
+        try:
+            args = [
+                ctypes.c_uint64(d_c1), ctypes.c_uint64(d_c2), ctypes.c_uint64(d_par), ctypes.c_uint64(d_lut),
+                ctypes.c_uint64(d_s), ctypes.c_uint64(d_ce), ctypes.c_uint64(d_o), ctypes.c_uint64(0),
+                ctypes.c_uint32(n_target), ctypes.c_uint32(ng8), ctypes.c_float(delta_g),
+                ctypes.c_float(lo_g), ctypes.c_float(-alpha_star), ctypes.c_float(0.0),
+            ]
+            w_ms, c_ms = _bench_kernel(gpu, lambda: gpu.launch("k_cone_2xgolay_100b_sex_scan", grid, block, args), d_flush, n_flush_u32)
+            gpu_out = gpu.download(d_o, (n_target,), np.float32)[:n_real]
+            pdiff = float(np.max(np.abs(gpu_out - cpu_s2)))
+            bpv = ng8 * 24
+            rows.append({
+                "method": "GFNI-2xGolay-1.0b", "bits_per_dim": 1.0, "bytes_per_vec": bpv,
+                "warm_ms": w_ms, "cold_ms": c_ms,
+                "warm_bvecs_s": (n_target / 1e9) / (w_ms / 1e3), "cold_bvecs_s": (n_target / 1e9) / (c_ms / 1e3),
+                "cold_gb_s": (n_target * (bpv + 8) / 1e9) / (c_ms / 1e3),
+                "max_cpu_parity_diff": pdiff, "local_bytes": gpu.get_kernel_attributes("k_cone_2xgolay_100b_sex_scan")["local_bytes"],
+            })
+        finally:
+            for ptr in (d_c1, d_c2, d_s, d_ce, d_o):
+                gpu.free(ptr)
+
+        # 4 & 5. GFNI-3xGolay-1.5b AND Progressive 0.5b -> 1.5b (top-2% survivors)
+        from cone_rabitq.cuda_golay import unpack_row_extra_g24_to_messages
+
+        s1_cpu3, raw_a1_3 = cr.score_golay_leech_blocks(
+            cr.GolayLeechPreset.ProgressiveThreeGolay, n_real, n_blk_pad,
+            bp3["codes_stripe"], bp3["codes_stripe_m2"], sex_lut, np.empty(0, np.uint8),
+            bp3["scales"], bp3["c_est_raw"], delta_g, lo_g, -alpha_star, 0.0,
+        )
+        cpu_s3 = cr.score_progressive_golay_stage2(
+            cr.GolayLeechPreset.ProgressiveThreeGolay,
+            np.arange(n_real, dtype=np.int32), raw_a1_3, bp3["codes_row_m2"], sex_lut,
+            bp3["scales_s2"], bp3["c_est_raw_s2"], n_blk_pad, delta_g, lo_g, alpha_star,
+        )
+        ex3 = unpack_row_extra_g24_to_messages(bp3["codes_row_m2"], n_real, n_blk_pad, 2)
+        m1_3 = pack_g24_messages_to_gpu_soa(unpack_stripe64_g24_to_messages(bp3["codes_stripe"], n_real, n_blk_pad))
+        m2_3 = pack_g24_messages_to_gpu_soa(ex3[0])
+        m3_3 = pack_g24_messages_to_gpu_soa(ex3[1])
+        ub1_3 = s1_cpu3 + bp3["scales"][:n_real] * eta_g + alpha_star * bp3["bias_x_mu"][:n_real] + bp3["res_norm"][:n_real] * bp3["tan_theta"][:n_real] * q_eff * u_del
+        ip_thr3 = float(np.quantile(ub1_3, 0.98))
+        max_surv = max(256, n_target // 16)
+
+        d_c1, d_c2, d_c3 = gpu.alloc_upload(_tile_soa(m1_3)), gpu.alloc_upload(_tile_soa(m2_3)), gpu.alloc_upload(_tile_soa(m3_3))
+        d_s, d_ce, d_o = gpu.alloc_upload(_tile_1d(bp3["scales_s2"])), gpu.alloc_upload(_tile_1d(bp3["c_est_raw_s2"])), gpu.alloc_empty(n_target * 4)
+        d_s1 = gpu.alloc_upload(_tile_1d(bp3["scales"]))
+        d_nb1 = gpu.alloc_upload(_tile_1d((bp3["bias_x_mu"][:n_real] - bp3["c_est_raw"][:n_real]).astype(np.float32)))
+        d_rt1 = gpu.alloc_upload(_tile_1d((bp3["res_norm"][:n_real] * bp3["tan_theta"][:n_real]).astype(np.float32)))
+        d_ids, d_a1, d_cnt, d_os2 = gpu.alloc_empty(max_surv * 4), gpu.alloc_empty(max_surv * 4), gpu.alloc_empty(4), gpu.alloc_empty(max_surv * 4)
+        try:
+            args3 = [
+                ctypes.c_uint64(d_c1), ctypes.c_uint64(d_c2), ctypes.c_uint64(d_c3),
+                ctypes.c_uint64(d_par), ctypes.c_uint64(d_lut),
+                ctypes.c_uint64(d_s), ctypes.c_uint64(d_ce), ctypes.c_uint64(d_o), ctypes.c_uint64(0),
+                ctypes.c_uint32(n_target), ctypes.c_uint32(ng8), ctypes.c_float(delta_g),
+                ctypes.c_float(lo_g), ctypes.c_float(-alpha_star), ctypes.c_float(0.0),
+            ]
+            w_ms, c_ms = _bench_kernel(gpu, lambda: gpu.launch("k_cone_3xgolay_150b_sex_scan", grid, block, args3), d_flush, n_flush_u32)
+            gpu_out3 = gpu.download(d_o, (n_target,), np.float32)[:n_real]
+            pdiff3 = float(np.max(np.abs(gpu_out3 - cpu_s3)))
+            bpv3 = ng8 * 36
+            rows.append({
+                "method": "GFNI-3xGolay-1.5b", "bits_per_dim": 1.5, "bytes_per_vec": bpv3,
+                "warm_ms": w_ms, "cold_ms": c_ms,
+                "warm_bvecs_s": (n_target / 1e9) / (w_ms / 1e3), "cold_bvecs_s": (n_target / 1e9) / (c_ms / 1e3),
+                "cold_gb_s": (n_target * (bpv3 + 8) / 1e9) / (c_ms / 1e3),
+                "max_cpu_parity_diff": pdiff3, "local_bytes": gpu.get_kernel_attributes("k_cone_3xgolay_150b_sex_scan")["local_bytes"],
+            })
+
+            args_p1 = [
+                ctypes.c_uint64(d_c1), ctypes.c_uint64(d_par), ctypes.c_uint64(d_lut),
+                ctypes.c_uint64(d_s1), ctypes.c_uint64(d_nb1), ctypes.c_uint64(d_rt1),
+                ctypes.c_uint64(d_ids), ctypes.c_uint64(d_a1), ctypes.c_uint64(d_cnt),
+                ctypes.c_uint32(n_target), ctypes.c_uint32(ng8), ctypes.c_float(delta_g),
+                ctypes.c_float(lo_g + eta_g), ctypes.c_float(alpha_star),
+                ctypes.c_float(q_eff * u_del), ctypes.c_float(ip_thr3), ctypes.c_uint32(max_surv),
+            ]
+            gpu.memset_u32(d_cnt, 0, 1)
+            gpu.launch("k_cone_progressive_stage1_sex_compact", grid, block, args_p1)
+            gpu.sync()
+            n_surv3 = min(max_surv, int(gpu.download(d_cnt, (1,), np.uint32)[0]))
+            args_p2 = [
+                ctypes.c_uint64(d_c2), ctypes.c_uint64(d_c3), ctypes.c_uint64(d_par), ctypes.c_uint64(d_lut),
+                ctypes.c_uint64(d_s), ctypes.c_uint64(d_ce), ctypes.c_uint64(d_ids), ctypes.c_uint64(d_a1), ctypes.c_uint64(d_os2),
+                ctypes.c_uint32(n_target), ctypes.c_uint32(n_surv3), ctypes.c_uint32(ng8),
+                ctypes.c_float(delta_g), ctypes.c_float(lo_g), ctypes.c_float(-alpha_star), ctypes.c_float(0.0),
+            ]
+            grid2 = (max(1, (n_surv3 + 255) // 256), 1, 1)
+
+            def _launch_p3() -> None:
+                gpu.memset_u32(d_cnt, 0, 1)
+                gpu.launch("k_cone_progressive_stage1_sex_compact", grid, block, args_p1)
+                gpu.launch("k_cone_progressive_3xgolay_stage2_sex_refine", grid2, block, args_p2)
+
+            w_ms, c_ms = _bench_kernel(gpu, _launch_p3, d_flush, n_flush_u32)
+            sids = gpu.download(d_ids, (n_surv3,), np.uint32)
+            ssc = gpu.download(d_os2, (n_surv3,), np.float32)
+            pdiff_p3 = float(np.max(np.abs(ssc - cpu_s3[sids % n_real]))) if n_surv3 > 0 else 0.0
+            rows.append({
+                "method": "Prog-3xGolay (0.5->1.5b, 2%)", "bits_per_dim": 1.5, "bytes_per_vec": bpv3,
+                "survivors": n_surv3, "survivor_pct": 100.0 * n_surv3 / n_target,
+                "warm_ms": w_ms, "cold_ms": c_ms,
+                "warm_bvecs_s": (n_target / 1e9) / (w_ms / 1e3), "cold_bvecs_s": (n_target / 1e9) / (c_ms / 1e3),
+                "cold_gb_s": (n_target * (ng8 * 12 + 12) / 1e9) / (c_ms / 1e3),
+                "max_cpu_parity_diff": pdiff_p3, "local_bytes": gpu.get_kernel_attributes("k_cone_progressive_3xgolay_stage2_sex_refine")["local_bytes"],
+            })
+        finally:
+            for ptr in (d_c1, d_c2, d_c3, d_s, d_ce, d_o, d_s1, d_nb1, d_rt1, d_ids, d_a1, d_cnt, d_os2):
+                gpu.free(ptr)
+
+        # 6 & 7. GFNI-4xGolay-2.0b AND Progressive 0.5b -> 2.0b (top-2% survivors)
+        s1_cpu4, raw_a1_4 = cr.score_golay_leech_blocks(
+            cr.GolayLeechPreset.ProgressiveFourGolay, n_real, n_blk_pad,
+            bp4["codes_stripe"], bp4["codes_stripe_m2"], sex_lut, np.empty(0, np.uint8),
+            bp4["scales"], bp4["c_est_raw"], delta_g, lo_g, -alpha_star, 0.0,
+        )
+        cpu_s4 = cr.score_progressive_golay_stage2(
+            cr.GolayLeechPreset.ProgressiveFourGolay,
+            np.arange(n_real, dtype=np.int32), raw_a1_4, bp4["codes_row_m2"], sex_lut,
+            bp4["scales_s2"], bp4["c_est_raw_s2"], n_blk_pad, delta_g, lo_g, alpha_star,
+        )
+        ex4 = unpack_row_extra_g24_to_messages(bp4["codes_row_m2"], n_real, n_blk_pad, 3)
+        m1_4 = pack_g24_messages_to_gpu_soa(unpack_stripe64_g24_to_messages(bp4["codes_stripe"], n_real, n_blk_pad))
+        m2_4 = pack_g24_messages_to_gpu_soa(ex4[0])
+        m3_4 = pack_g24_messages_to_gpu_soa(ex4[1])
+        m4_4 = pack_g24_messages_to_gpu_soa(ex4[2])
+        ub1_4 = s1_cpu4 + bp4["scales"][:n_real] * eta_g + alpha_star * bp4["bias_x_mu"][:n_real] + bp4["res_norm"][:n_real] * bp4["tan_theta"][:n_real] * q_eff * u_del
+        ip_thr4 = float(np.quantile(ub1_4, 0.98))
+
+        d_c1, d_c2 = gpu.alloc_upload(_tile_soa(m1_4)), gpu.alloc_upload(_tile_soa(m2_4))
+        d_c3, d_c4 = gpu.alloc_upload(_tile_soa(m3_4)), gpu.alloc_upload(_tile_soa(m4_4))
+        d_s, d_ce, d_o = gpu.alloc_upload(_tile_1d(bp4["scales_s2"])), gpu.alloc_upload(_tile_1d(bp4["c_est_raw_s2"])), gpu.alloc_empty(n_target * 4)
+        d_s1 = gpu.alloc_upload(_tile_1d(bp4["scales"]))
+        d_nb1 = gpu.alloc_upload(_tile_1d((bp4["bias_x_mu"][:n_real] - bp4["c_est_raw"][:n_real]).astype(np.float32)))
+        d_rt1 = gpu.alloc_upload(_tile_1d((bp4["res_norm"][:n_real] * bp4["tan_theta"][:n_real]).astype(np.float32)))
+        d_ids, d_a1, d_cnt, d_os2 = gpu.alloc_empty(max_surv * 4), gpu.alloc_empty(max_surv * 4), gpu.alloc_empty(4), gpu.alloc_empty(max_surv * 4)
+        try:
+            args4 = [
+                ctypes.c_uint64(d_c1), ctypes.c_uint64(d_c2), ctypes.c_uint64(d_c3), ctypes.c_uint64(d_c4),
+                ctypes.c_uint64(d_par), ctypes.c_uint64(d_lut),
+                ctypes.c_uint64(d_s), ctypes.c_uint64(d_ce), ctypes.c_uint64(d_o), ctypes.c_uint64(0),
+                ctypes.c_uint32(n_target), ctypes.c_uint32(ng8), ctypes.c_float(delta_g),
+                ctypes.c_float(lo_g), ctypes.c_float(-alpha_star), ctypes.c_float(0.0),
+            ]
+            w_ms, c_ms = _bench_kernel(gpu, lambda: gpu.launch("k_cone_4xgolay_200b_sex_scan", grid, block, args4), d_flush, n_flush_u32)
+            gpu_out4 = gpu.download(d_o, (n_target,), np.float32)[:n_real]
+            pdiff4 = float(np.max(np.abs(gpu_out4 - cpu_s4)))
+            bpv4 = ng8 * 48
+            rows.append({
+                "method": "GFNI-4xGolay-2.0b", "bits_per_dim": 2.0, "bytes_per_vec": bpv4,
+                "warm_ms": w_ms, "cold_ms": c_ms,
+                "warm_bvecs_s": (n_target / 1e9) / (w_ms / 1e3), "cold_bvecs_s": (n_target / 1e9) / (c_ms / 1e3),
+                "cold_gb_s": (n_target * (bpv4 + 8) / 1e9) / (c_ms / 1e3),
+                "max_cpu_parity_diff": pdiff4, "local_bytes": gpu.get_kernel_attributes("k_cone_4xgolay_200b_sex_scan")["local_bytes"],
+            })
+
+            args_p1 = [
+                ctypes.c_uint64(d_c1), ctypes.c_uint64(d_par), ctypes.c_uint64(d_lut),
+                ctypes.c_uint64(d_s1), ctypes.c_uint64(d_nb1), ctypes.c_uint64(d_rt1),
+                ctypes.c_uint64(d_ids), ctypes.c_uint64(d_a1), ctypes.c_uint64(d_cnt),
+                ctypes.c_uint32(n_target), ctypes.c_uint32(ng8), ctypes.c_float(delta_g),
+                ctypes.c_float(lo_g + eta_g), ctypes.c_float(alpha_star),
+                ctypes.c_float(q_eff * u_del), ctypes.c_float(ip_thr4), ctypes.c_uint32(max_surv),
+            ]
+            gpu.memset_u32(d_cnt, 0, 1)
+            gpu.launch("k_cone_progressive_stage1_sex_compact", grid, block, args_p1)
+            gpu.sync()
+            n_surv4 = min(max_surv, int(gpu.download(d_cnt, (1,), np.uint32)[0]))
+            args_p2 = [
+                ctypes.c_uint64(d_c2), ctypes.c_uint64(d_c3), ctypes.c_uint64(d_c4),
+                ctypes.c_uint64(d_par), ctypes.c_uint64(d_lut),
+                ctypes.c_uint64(d_s), ctypes.c_uint64(d_ce), ctypes.c_uint64(d_ids), ctypes.c_uint64(d_a1), ctypes.c_uint64(d_os2),
+                ctypes.c_uint32(n_target), ctypes.c_uint32(n_surv4), ctypes.c_uint32(ng8),
+                ctypes.c_float(delta_g), ctypes.c_float(lo_g), ctypes.c_float(-alpha_star), ctypes.c_float(0.0),
+            ]
+            grid2 = (max(1, (n_surv4 + 255) // 256), 1, 1)
+
+            def _launch_p4() -> None:
+                gpu.memset_u32(d_cnt, 0, 1)
+                gpu.launch("k_cone_progressive_stage1_sex_compact", grid, block, args_p1)
+                gpu.launch("k_cone_progressive_4xgolay_stage2_sex_refine", grid2, block, args_p2)
+
+            w_ms, c_ms = _bench_kernel(gpu, _launch_p4, d_flush, n_flush_u32)
+            sids4 = gpu.download(d_ids, (n_surv4,), np.uint32)
+            ssc4 = gpu.download(d_os2, (n_surv4,), np.float32)
+            pdiff_p4 = float(np.max(np.abs(ssc4 - cpu_s4[sids4 % n_real]))) if n_surv4 > 0 else 0.0
+            rows.append({
+                "method": "Prog-4xGolay (0.5->2.0b, 2%)", "bits_per_dim": 2.0, "bytes_per_vec": bpv4,
+                "survivors": n_surv4, "survivor_pct": 100.0 * n_surv4 / n_target,
+                "warm_ms": w_ms, "cold_ms": c_ms,
+                "warm_bvecs_s": (n_target / 1e9) / (w_ms / 1e3), "cold_bvecs_s": (n_target / 1e9) / (c_ms / 1e3),
+                "cold_gb_s": (n_target * (ng8 * 12 + 12) / 1e9) / (c_ms / 1e3),
+                "max_cpu_parity_diff": pdiff_p4, "local_bytes": gpu.get_kernel_attributes("k_cone_progressive_4xgolay_stage2_sex_refine")["local_bytes"],
+            })
+        finally:
+            for ptr in (d_c1, d_c2, d_c3, d_c4, d_s, d_ce, d_o, d_s1, d_nb1, d_rt1, d_ids, d_a1, d_cnt, d_os2):
+                gpu.free(ptr)
+    finally:
+        gpu.free(d_lut)
+
+    return {
+        "dataset": name, "N": n_target, "D": d, "metric": metric,
+        "elapsed_s": time.perf_counter() - t0, "rows": rows,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("results/v3_cuda_sm89_bench.json"))
+    parser.add_argument("--mode", choices=["v3", "stage0", "v31_real"], default="v3")
+    parser.add_argument("--hippo-dir", type=pathlib.Path, default=None)
     args = parser.parse_args()
 
     root = pathlib.Path(__file__).resolve().parents[1]
@@ -419,24 +801,88 @@ def main() -> None:
         n_flush_u32 = 32 * 1024 * 1024  # 128 MiB GDDR6X L2 flush
         d_flush = gpu.alloc_empty(n_flush_u32 * 4)
         try:
-            datasets = [
-                (root / "data" / "openai1536_100k", 100_000),
-                (root / "data" / "gist_1000k", 1_000_000),
-                (root / "data" / "t2i_200k", 200_000),
-            ]
             results = []
-            for ddir, n_tgt in datasets:
-                res = run_dataset_gpu_bench(
-                    gpu, ddir, n_target=n_tgt, d_par=d_par, d_flush=d_flush, n_flush_u32=n_flush_u32
-                )
-                results.append(res)
+            if args.mode == "stage0":
+                for dim in (768, 960, 1536):
+                    rng = np.random.default_rng(20263100 + dim)
+                    eig = (1.0 / (np.arange(1, dim + 1, dtype=np.float32) ** 0.55))
+                    x = rng.standard_normal((2048, dim)).astype(np.float32) * eig[None, :]
+                    x /= np.linalg.norm(x, axis=1, keepdims=True)
+                    mu = x.mean(axis=0).astype(np.float32)
+                    q = rng.standard_normal(dim).astype(np.float32) * eig
+                    q /= np.linalg.norm(q)
+                    res = run_v31_multilayer_gpu_slice(
+                        gpu, x, mu, q, name=f"Stage0_D{dim}", metric="cosine",
+                        n_target=524_288, d_par=d_par, d_flush=d_flush, n_flush_u32=n_flush_u32,
+                    )
+                    results.append(res)
+            elif args.mode == "v31_real":
+                real_specs = [
+                    (root / "data" / "gist_1000k", 1_000_000),
+                    (root / "data" / "openai1536_100k", 100_000),
+                ]
+                for ddir, n_tgt in real_specs:
+                    x_real, mu, q_raw, meta = _encode_real_subset(ddir, max_n=min(n_tgt, 4096))
+                    res = run_v31_multilayer_gpu_slice(
+                        gpu, x_real, mu, q_raw, name=meta["name"], metric=meta["metric"],
+                        n_target=n_tgt, d_par=d_par, d_flush=d_flush, n_flush_u32=n_flush_u32,
+                    )
+                    results.append(res)
+                if args.hippo_dir is not None and args.hippo_dir.exists():
+                    import sqlite3
+                    for dbp in sorted(args.hippo_dir.glob("*.sqlite")):
+                        if "catalog" in dbp.stem or "graph" in dbp.stem:
+                            continue
+                        conn = sqlite3.connect(f"file:{dbp.resolve().as_posix()}?mode=ro", uri=True)
+                        try:
+                            rows_sql = conn.execute(
+                                "SELECT vector FROM chunks WHERE vector IS NOT NULL LIMIT 4096"
+                            ).fetchall()
+                        except Exception:
+                            rows_sql = []
+                        finally:
+                            conn.close()
+                        vecs = []
+                        for (blob,) in rows_sql:
+                            if len(blob) == 768 * 2:
+                                v = np.frombuffer(blob, dtype=np.float16).astype(np.float32)
+                            elif len(blob) == 768 * 4:
+                                v = np.frombuffer(blob, dtype=np.float32).copy()
+                            else:
+                                continue
+                            nm = float(np.linalg.norm(v))
+                            if nm > 1e-8 and np.isfinite(nm):
+                                vecs.append(v / np.float32(nm))
+                        if len(vecs) >= 4096:
+                            xh = np.ascontiguousarray(np.vstack(vecs), dtype=np.float32)
+                            res = run_v31_multilayer_gpu_slice(
+                                gpu, xh[1:], xh[1:].mean(axis=0).astype(np.float32), xh[0],
+                                name=f"hippo_768d_{dbp.stem}", metric="cosine",
+                                n_target=262_144, d_par=d_par, d_flush=d_flush, n_flush_u32=n_flush_u32,
+                            )
+                            results.append(res)
+                            break
+            else:
+                datasets = [
+                    (root / "data" / "openai1536_100k", 100_000),
+                    (root / "data" / "gist_1000k", 1_000_000),
+                    (root / "data" / "t2i_200k", 200_000),
+                ]
+                for ddir, n_tgt in datasets:
+                    res = run_dataset_gpu_bench(
+                        gpu, ddir, n_target=n_tgt, d_par=d_par, d_flush=d_flush, n_flush_u32=n_flush_u32
+                    )
+                    results.append(res)
+
+            for res in results:
                 print(f"\n=== GPU sm_89 {res['dataset']} (N={res['N']:,}, D={res['D']}) ===")
-                print(f"{'Method':36s} | B/v  | Warm ms | Cold ms | Cold Bv/s | Cold GB/s")
-                print("-" * 92)
+                print(f"{'Method':36s} | B/v  | Warm ms | Cold ms | Cold Bv/s | Cold GB/s | Parity | SpillB")
+                print("-" * 108)
                 for r in res["rows"]:
                     print(
                         f"{r['method']:36s} | {r['bytes_per_vec']:4d} | {r['warm_ms']:7.3f} | "
-                        f"{r['cold_ms']:7.3f} | {r['cold_bvecs_s']:9.2f} | {r['cold_gb_s']:9.1f}"
+                        f"{r['cold_ms']:7.3f} | {r['cold_bvecs_s']:9.2f} | {r['cold_gb_s']:9.1f} | "
+                        f"{r.get('max_cpu_parity_diff', 0.0):6.1f} | {r.get('local_bytes', 0):6d}"
                     )
         finally:
             gpu.free(d_par)
@@ -444,6 +890,7 @@ def main() -> None:
 
         payload = {
             "device": gpu.device_name,
+            "mode": args.mode,
             "lop3_g24_parity_mismatches_4096": mm,
             "l2_flush_mib": 128,
             "datasets": results,

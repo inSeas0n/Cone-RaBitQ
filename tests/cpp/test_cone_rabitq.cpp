@@ -436,6 +436,29 @@ void test_rotators_orthogonality() {
             }
         }
     }
+
+    // 3. Explicit u16/i32 overflow stress at D = 4096 (n_blk24_pad = 172 > 64 -> 3 u16-flush chunks)
+    //    with saturated sex_lut == 255 for 3xGolay (W=9) and 4xGolay (W=21).
+    {
+        const std::size_t n_blk_pad = 172u; // covers D=4096 (171 blocks padded even to 172)
+        const std::size_t stripe_bytes = (n_blk_pad / 2u) * 3u * kGolayBlockSize;
+        std::vector<std::uint8_t> s1(stripe_bytes, 0xA5u);
+        std::vector<std::uint8_t> s2(stripe_bytes, 0x5Au);
+        std::vector<std::uint8_t> s3(stripe_bytes, 0x3Cu);
+        std::vector<std::uint8_t> s4(stripe_bytes, 0xC3u);
+        std::vector<std::uint8_t> max_lut(n_blk_pad * 4u * 64u, 255u);
+        alignas(64) std::int32_t simd3[64], scal3[64], simd4[64], scal4[64];
+        score_3xgolay_block64_raw(s1.data(), s2.data(), s3.data(), max_lut.data(), n_blk_pad, simd3);
+        score_3xgolay_block64_raw_scalar(s1.data(), s2.data(), s3.data(), max_lut.data(), n_blk_pad, scal3);
+        score_4xgolay_block64_raw(s1.data(), s2.data(), s3.data(), s4.data(), max_lut.data(), n_blk_pad, simd4);
+        score_4xgolay_block64_raw_scalar(s1.data(), s2.data(), s3.data(), s4.data(), max_lut.data(), n_blk_pad, scal4);
+        const std::int32_t exp3 = static_cast<std::int32_t>(9u * n_blk_pad * 4u * 255u);
+        const std::int32_t exp4 = static_cast<std::int32_t>(21u * n_blk_pad * 4u * 255u);
+        for (std::size_t v = 0; v < 64u; ++v) {
+            EXPECT(simd3[v] == exp3 && scal3[v] == exp3);
+            EXPECT(simd4[v] == exp4 && scal4[v] == exp4);
+        }
+    }
 }
 
 void test_quantizers_and_extended_b() {
@@ -1025,6 +1048,29 @@ void test_spherescan_all_presets_and_overflow_safety() {
             }
         }
     }
+
+    // 3. Explicit u16/i32 overflow stress at D = 4096 (n_blk24_pad = 172 > 64 -> 3 u16-flush chunks)
+    //    with saturated sex_lut == 255 for 3xGolay (W=9) and 4xGolay (W=21).
+    {
+        const std::size_t n_blk_pad = 172u; // covers D=4096 (171 blocks padded even to 172)
+        const std::size_t stripe_bytes = (n_blk_pad / 2u) * 3u * kGolayBlockSize;
+        std::vector<std::uint8_t> s1(stripe_bytes, 0xA5u);
+        std::vector<std::uint8_t> s2(stripe_bytes, 0x5Au);
+        std::vector<std::uint8_t> s3(stripe_bytes, 0x3Cu);
+        std::vector<std::uint8_t> s4(stripe_bytes, 0xC3u);
+        std::vector<std::uint8_t> max_lut(n_blk_pad * 4u * 64u, 255u);
+        alignas(64) std::int32_t simd3[64], scal3[64], simd4[64], scal4[64];
+        score_3xgolay_block64_raw(s1.data(), s2.data(), s3.data(), max_lut.data(), n_blk_pad, simd3);
+        score_3xgolay_block64_raw_scalar(s1.data(), s2.data(), s3.data(), max_lut.data(), n_blk_pad, scal3);
+        score_4xgolay_block64_raw(s1.data(), s2.data(), s3.data(), s4.data(), max_lut.data(), n_blk_pad, simd4);
+        score_4xgolay_block64_raw_scalar(s1.data(), s2.data(), s3.data(), s4.data(), max_lut.data(), n_blk_pad, scal4);
+        const std::int32_t exp3 = static_cast<std::int32_t>(9u * n_blk_pad * 4u * 255u);
+        const std::int32_t exp4 = static_cast<std::int32_t>(21u * n_blk_pad * 4u * 255u);
+        for (std::size_t v = 0; v < 64u; ++v) {
+            EXPECT(simd3[v] == exp3 && scal3[v] == exp3);
+            EXPECT(simd4[v] == exp4 && scal4[v] == exp4);
+        }
+    }
 }
 
 void test_golay_leech_all_presets_bit_exact_and_progressive() {
@@ -1051,7 +1097,45 @@ void test_golay_leech_all_presets_bit_exact_and_progressive() {
         }
     }
 
-    // 2. Test exact-24D (D=768, D=1536) and padded non-24D (D=200) across ALL 5 presets!
+    // Verify exact closed-form 3xGolay (4,3,2) and 4xGolay (8,6,4,3) block squared norms
+    // against direct coordinate sums and unconditional >= 24 odd-coordinate lower bound.
+    for (std::uint16_t m1 = 0; m1 < 4096u; m1 += 571u) {
+        for (std::uint16_t m2 = 0; m2 < 4096u; m2 += 733u) {
+            for (std::uint16_t m3 = 0; m3 < 4096u; m3 += 1021u) {
+                const std::uint32_t cw1 = tb.g24_bits[m1];
+                const std::uint32_t cw2 = tb.g24_bits[m2];
+                const std::uint32_t cw3 = tb.g24_bits[m3];
+                std::uint32_t exact3 = 0;
+                for (int j = 0; j < 24; ++j) {
+                    const int c1 = ((cw1 >> j) & 1u) ? -1 : 1;
+                    const int c2 = ((cw2 >> j) & 1u) ? -1 : 1;
+                    const int c3 = ((cw3 >> j) & 1u) ? -1 : 1;
+                    const int v = 4 * c1 + 3 * c2 + 2 * c3;
+                    EXPECT((v & 1) != 0);
+                    exact3 += static_cast<std::uint32_t>(v * v);
+                }
+                const std::uint32_t cf3 = threegolay_block_norm_sq(m1, m2, m3);
+                EXPECT(cf3 == exact3 && cf3 >= 24u && cf3 <= 1944u);
+
+                const std::uint16_t m4 = static_cast<std::uint16_t>((m1 ^ m2 ^ m3 ^ 0x5A5u) & 0xFFFu);
+                const std::uint32_t cw4 = tb.g24_bits[m4];
+                std::uint32_t exact4 = 0;
+                for (int j = 0; j < 24; ++j) {
+                    const int c1 = ((cw1 >> j) & 1u) ? -1 : 1;
+                    const int c2 = ((cw2 >> j) & 1u) ? -1 : 1;
+                    const int c3 = ((cw3 >> j) & 1u) ? -1 : 1;
+                    const int c4 = ((cw4 >> j) & 1u) ? -1 : 1;
+                    const int v = 8 * c1 + 6 * c2 + 4 * c3 + 3 * c4;
+                    EXPECT((v & 1) != 0);
+                    exact4 += static_cast<std::uint32_t>(v * v);
+                }
+                const std::uint32_t cf4 = fourgolay_block_norm_sq(m1, m2, m3, m4);
+                EXPECT(cf4 == exact4 && cf4 >= 24u && cf4 <= 10584u);
+            }
+        }
+    }
+
+    // 2. Test exact-24D (D=768, D=1536) and padded non-24D (D=200) across ALL 9 presets!
     std::mt19937 rng(20261214u);
     std::normal_distribution<float> nd(0.0f, 1.0f);
 
@@ -1080,6 +1164,10 @@ void test_golay_leech_all_presets_bit_exact_and_progressive() {
                  GolayLeechPreset::LeechShape3_075b,
                  GolayLeechPreset::TwoGolay_100b,
                  GolayLeechPreset::ProgressiveTwoGolay,
+                 GolayLeechPreset::ThreeGolay_150b,
+                 GolayLeechPreset::FourGolay_200b,
+                 GolayLeechPreset::ProgressiveThreeGolay,
+                 GolayLeechPreset::ProgressiveFourGolay,
              }) {
             const auto batch = encode_golay_leech_batch(vecs, N, mu, rot, preset, false);
             EXPECT(batch.num_vectors == N);
@@ -1102,8 +1190,7 @@ void test_golay_leech_all_presets_bit_exact_and_progressive() {
                 EXPECT(!m.is_zero);
                 delta = m.delta;
                 lo_total = m.lo_total;
-                eta_lut = (preset == GolayLeechPreset::TwoGolay_100b) ? (5.0f * m.eta_lut_max)
-                                                                      : m.eta_lut_max;
+                eta_lut = static_cast<float>(golay_primary_weight_sum(preset)) * m.eta_lut_max;
             }
 
             std::vector<float> scores_simd(N, 0.0f);
@@ -1135,28 +1222,44 @@ void test_golay_leech_all_presets_bit_exact_and_progressive() {
                 if (preset == GolayLeechPreset::GolayG24_050b) EXPECT(mean_c > 0.64);
                 if (preset == GolayLeechPreset::LeechShape3_075b) EXPECT(mean_c > 0.73);
                 if (preset == GolayLeechPreset::TwoGolay_100b) EXPECT(mean_c > 0.80);
+                if (preset == GolayLeechPreset::ThreeGolay_150b) EXPECT(mean_c > 0.89);
+                if (preset == GolayLeechPreset::FourGolay_200b) EXPECT(mean_c > 0.935);
             }
 
-            // Check Progressive Stage-2 exact parity against full TwoGolay_100b!
-            if (preset == GolayLeechPreset::ProgressiveTwoGolay) {
-                const auto full_2g = encode_golay_leech_batch(
-                    vecs, N, mu, rot, GolayLeechPreset::TwoGolay_100b, false);
+            // Check Progressive Stage-2 bit-exact parity against full 2x/3x/4xGolay!
+            if (is_progressive_golay_preset(preset)) {
+                const GolayLeechPreset full_preset =
+                    (preset == GolayLeechPreset::ProgressiveTwoGolay)
+                        ? GolayLeechPreset::TwoGolay_100b
+                        : (preset == GolayLeechPreset::ProgressiveThreeGolay)
+                              ? GolayLeechPreset::ThreeGolay_150b
+                              : GolayLeechPreset::FourGolay_200b;
+                const auto full_b = encode_golay_leech_batch(
+                    vecs, N, mu, rot, full_preset, false);
                 std::vector<float> full_scores(N, 0.0f);
                 std::vector<std::int32_t> full_raw(N, 0);
                 score_golay_leech_batch(
-                    full_2g, sex_lut, {}, delta, lo_total,
+                    full_b, sex_lut, {}, delta, lo_total,
                     static_cast<float>(-alpha_meta.meta.alpha_star), 0.0f,
                     full_scores, full_raw, false);
 
                 const std::size_t row_bytes = (batch.n_blk24_pad / 2u) * 3u;
                 for (std::size_t i = 0; i < N; ++i) {
-                    const std::int32_t raw_a2 = score_g24_row_raw(
-                        batch.codes_row_m2.data() + i * row_bytes,
-                        sex_lut.data(), batch.n_blk24_pad);
-                    EXPECT(3 * raw_simd[i] + 2 * raw_a2 == full_raw[i]);
-                    const double s2 = score_progressive_2xgolay_stage2_candidate(
+                    const double s2 = score_progressive_golay_stage2_candidate(
                         batch, i, raw_simd[i], sex_lut, delta, lo_total, alpha_meta.meta.alpha_star);
-                    EXPECT(std::abs(s2 - static_cast<double>(full_scores[i])) < 1e-4);
+                    EXPECT(static_cast<float>(s2) == full_scores[i]);
+                    if (preset == GolayLeechPreset::ProgressiveThreeGolay) {
+                        const std::uint8_t* ptr = batch.codes_row_m2.data() + i * 2u * row_bytes;
+                        const std::int32_t a2 = score_g24_row_raw(ptr, sex_lut.data(), batch.n_blk24_pad);
+                        const std::int32_t a3 = score_g24_row_raw(ptr + row_bytes, sex_lut.data(), batch.n_blk24_pad);
+                        EXPECT(4 * raw_simd[i] + 3 * a2 + 2 * a3 == full_raw[i]);
+                    } else if (preset == GolayLeechPreset::ProgressiveFourGolay) {
+                        const std::uint8_t* ptr = batch.codes_row_m2.data() + i * 3u * row_bytes;
+                        const std::int32_t a2 = score_g24_row_raw(ptr, sex_lut.data(), batch.n_blk24_pad);
+                        const std::int32_t a3 = score_g24_row_raw(ptr + row_bytes, sex_lut.data(), batch.n_blk24_pad);
+                        const std::int32_t a4 = score_g24_row_raw(ptr + 2u * row_bytes, sex_lut.data(), batch.n_blk24_pad);
+                        EXPECT(8 * raw_simd[i] + 6 * a2 + 4 * a3 + 3 * a4 == full_raw[i]);
+                    }
                 }
             }
 
@@ -1187,6 +1290,29 @@ void test_golay_leech_all_presets_bit_exact_and_progressive() {
                     EXPECT(std::abs(ex - approx) <= static_cast<double>(eta_lut) + 1e-5);
                 }
             }
+        }
+    }
+
+    // 3. Explicit u16/i32 overflow stress at D = 4096 (n_blk24_pad = 172 > 64 -> 3 u16-flush chunks)
+    //    with saturated sex_lut == 255 for 3xGolay (W=9) and 4xGolay (W=21).
+    {
+        const std::size_t n_blk_pad = 172u; // covers D=4096 (171 blocks padded even to 172)
+        const std::size_t stripe_bytes = (n_blk_pad / 2u) * 3u * kGolayBlockSize;
+        std::vector<std::uint8_t> s1(stripe_bytes, 0xA5u);
+        std::vector<std::uint8_t> s2(stripe_bytes, 0x5Au);
+        std::vector<std::uint8_t> s3(stripe_bytes, 0x3Cu);
+        std::vector<std::uint8_t> s4(stripe_bytes, 0xC3u);
+        std::vector<std::uint8_t> max_lut(n_blk_pad * 4u * 64u, 255u);
+        alignas(64) std::int32_t simd3[64], scal3[64], simd4[64], scal4[64];
+        score_3xgolay_block64_raw(s1.data(), s2.data(), s3.data(), max_lut.data(), n_blk_pad, simd3);
+        score_3xgolay_block64_raw_scalar(s1.data(), s2.data(), s3.data(), max_lut.data(), n_blk_pad, scal3);
+        score_4xgolay_block64_raw(s1.data(), s2.data(), s3.data(), s4.data(), max_lut.data(), n_blk_pad, simd4);
+        score_4xgolay_block64_raw_scalar(s1.data(), s2.data(), s3.data(), s4.data(), max_lut.data(), n_blk_pad, scal4);
+        const std::int32_t exp3 = static_cast<std::int32_t>(9u * n_blk_pad * 4u * 255u);
+        const std::int32_t exp4 = static_cast<std::int32_t>(21u * n_blk_pad * 4u * 255u);
+        for (std::size_t v = 0; v < 64u; ++v) {
+            EXPECT(simd3[v] == exp3 && scal3[v] == exp3);
+            EXPECT(simd4[v] == exp4 && scal4[v] == exp4);
         }
     }
 }

@@ -1,10 +1,14 @@
-// Cone-RaBitQ v3.0.0 — Zero-Header NVRTC CUDA (sm_89) Algebraic Golay/Leech &
-// Progressive Split-Slab 2xGolay FastScan Kernels (supports arbitrary D <= 1536, n_blk24 <= 64).
+// Cone-RaBitQ v3.1.0 — Zero-Header NVRTC CUDA (sm_89) Algebraic Golay/Leech,
+// Multi-Layer GFNI-3xGolay (1.5b) / GFNI-4xGolay (2.0b), and Progressive Split-Slab
+// (0.5b -> 1.0b/1.5b/2.0b) FastScan Kernels (D <= 1536, n_blk24 <= 64, 0 B register spills).
 //
-// Zero external CUDA headers: uses pure uint16_t/uint32_t + inline PTX (`cvt.f32.f16`, `lop3.b32`).
+// Zero external CUDA headers: pure integer types + inline PTX (`cvt.f32.f16`, `lop3.b32`,
+// and non-FMA IEEE-754 `mul.rn.f64` / `add.rn.f64` / `cvt.rn.f32.f64` for 0.0f CPU parity).
 
+typedef signed char        int8_t;
 typedef unsigned char      uint8_t;
 typedef unsigned short     uint16_t;
+typedef int                int32_t;
 typedef unsigned int       uint32_t;
 typedef unsigned long long uint64_t;
 
@@ -12,6 +16,39 @@ __device__ __forceinline__ float f16_to_f32(uint16_t h) {
     float out;
     asm("cvt.f32.f16 %0, %1;" : "=f"(out) : "h"(h));
     return out;
+}
+
+__device__ __forceinline__ double dmul_rn(double a, double b) {
+    double out;
+    asm("mul.rn.f64 %0, %1, %2;" : "=d"(out) : "d"(a), "d"(b));
+    return out;
+}
+
+__device__ __forceinline__ double dadd_rn(double a, double b) {
+    double out;
+    asm("add.rn.f64 %0, %1, %2;" : "=d"(out) : "d"(a), "d"(b));
+    return out;
+}
+
+__device__ __forceinline__ float f64_to_f32_rn(double a) {
+    float out;
+    asm("cvt.rn.f32.f64 %0, %1;" : "=f"(out) : "d"(a));
+    return out;
+}
+
+__device__ __forceinline__ float exact_epilogue_f32(
+    int32_t raw_sum,
+    float scale,
+    float c_est_raw,
+    float delta,
+    double lo_eff,
+    float bias_scale,
+    float query_bias)
+{
+    double inner = dadd_rn(dmul_rn((double)delta, (double)raw_sum), lo_eff);
+    double t1 = dmul_rn((double)scale, inner);
+    double t2 = dmul_rn((double)bias_scale, (double)c_est_raw);
+    return f64_to_f32_rn(dadd_rn(dadd_rn(t1, t2), (double)query_bias));
 }
 
 template <int IMM8>
@@ -484,4 +521,412 @@ extern "C" __global__ void k_cone_progressive_stage2_refine(
         }
     }
     out_surv_scores[sid] = s12_scales[tid] * (3.0f * a1 + 2.0f * a2) + neg_alpha * c12_est_raw[tid];
+}
+
+// ============================================================================
+// 8. v3.1.0 Bit-Exact 8-bit Sextet-LUT (0.0f CPU Parity, 0 B Register Spills!)
+//    Zero local arrays -> 0 B lmem across sm_89 CUBINs; 4 byte loads/24D block!
+//    SMEM: 8 KiB spar[4096] + <= 16 KiB uint8 slut[256*64] = <= 24 KiB total!
+// ============================================================================
+
+__device__ __forceinline__ int32_t score_g24_blk_sex(
+    uint32_t m,
+    uint32_t blk_off,
+    const uint16_t* __restrict__ spar,
+    const uint8_t* __restrict__ slut)
+{
+    uint32_t p = (uint32_t)spar[m];
+    return (int32_t)slut[blk_off +   0u + ( m       & 63u)]
+         + (int32_t)slut[blk_off +  64u + ((m >> 6) & 63u)]
+         + (int32_t)slut[blk_off + 128u + ( p       & 63u)]
+         + (int32_t)slut[blk_off + 192u + ((p >> 6) & 63u)];
+}
+
+__device__ __forceinline__ int32_t score_g24_group8_sex(
+    const uint32_t* __restrict__ db_soa,
+    uint32_t g,
+    uint32_t N,
+    uint32_t tid,
+    const uint16_t* __restrict__ spar,
+    const uint8_t* __restrict__ slut)
+{
+    uint32_t w0 = db_soa[(size_t)(3u * g + 0u) * N + tid];
+    uint32_t w1 = db_soa[(size_t)(3u * g + 1u) * N + tid];
+    uint32_t w2 = db_soa[(size_t)(3u * g + 2u) * N + tid];
+    uint32_t b = g * 2048u; // 8 blocks * 256 bytes/block
+    int32_t acc = 0;
+    acc += score_g24_blk_sex( w0        & 0xFFFu, b +    0u, spar, slut);
+    acc += score_g24_blk_sex((w0 >> 12) & 0xFFFu, b +  256u, spar, slut);
+    acc += score_g24_blk_sex(((w0 >> 24) | ((w1 & 0xFu) << 8)) & 0xFFFu, b + 512u, spar, slut);
+    acc += score_g24_blk_sex((w1 >>  4) & 0xFFFu, b +  768u, spar, slut);
+    acc += score_g24_blk_sex((w1 >> 16) & 0xFFFu, b + 1024u, spar, slut);
+    acc += score_g24_blk_sex(((w1 >> 28) | ((w2 & 0xFFu) << 4)) & 0xFFFu, b + 1280u, spar, slut);
+    acc += score_g24_blk_sex((w2 >>  8) & 0xFFFu, b + 1536u, spar, slut);
+    acc += score_g24_blk_sex((w2 >> 20) & 0xFFFu, b + 1792u, spar, slut);
+    return acc;
+}
+
+__device__ __forceinline__ void load_spar_and_sex_lut(
+    const uint16_t* __restrict__ g24_par_4096,
+    const uint8_t* __restrict__ sex_lut_u8,
+    uint32_t n_groups8,
+    uint16_t* spar,
+    uint8_t* slut)
+{
+    const uint32_t* par32 = reinterpret_cast<const uint32_t*>(g24_par_4096);
+    uint32_t* spar32 = reinterpret_cast<uint32_t*>(spar);
+    for (uint32_t i = threadIdx.x; i < 2048u; i += blockDim.x) spar32[i] = par32[i];
+
+    uint32_t lut_u32 = n_groups8 * 512u; // 2048 bytes / 4 = 512 uint32 per group8
+    const uint32_t* src32 = reinterpret_cast<const uint32_t*>(sex_lut_u8);
+    uint32_t* dst32 = reinterpret_cast<uint32_t*>(slut);
+    for (uint32_t i = threadIdx.x; i < lut_u32; i += blockDim.x) dst32[i] = src32[i];
+    __syncthreads();
+}
+
+extern "C" __global__ void k_cone_g24_050b_sex_scan(
+    const uint32_t* __restrict__ db_m1_soa,
+    const uint16_t* __restrict__ g24_par_4096,
+    const uint8_t* __restrict__ sex_lut_u8,
+    const float* __restrict__ scales,
+    const float* __restrict__ c_est_raw,
+    float* __restrict__ out_scores,
+    int32_t* __restrict__ out_raw,
+    uint32_t N,
+    uint32_t n_groups8,
+    float delta,
+    float lo_total,
+    float bias_scale,
+    float query_bias)
+{
+    __shared__ uint16_t spar[4096];
+    __shared__ uint8_t slut[64 * 256]; // up to D=1536 (16 KiB)
+    load_spar_and_sex_lut(g24_par_4096, sex_lut_u8, n_groups8, spar, slut);
+
+    double lo_eff = (double)lo_total;
+    uint32_t stride = gridDim.x * blockDim.x;
+    for (uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x; tid < N; tid += stride) {
+        int32_t a1 = 0;
+        for (uint32_t g = 0; g < n_groups8; ++g) {
+            a1 += score_g24_group8_sex(db_m1_soa, g, N, tid, spar, slut);
+        }
+        if (out_raw) out_raw[tid] = a1;
+        out_scores[tid] = exact_epilogue_f32(a1, scales[tid], c_est_raw[tid], delta, lo_eff, bias_scale, query_bias);
+    }
+}
+
+extern "C" __global__ void k_cone_2xgolay_100b_sex_scan(
+    const uint32_t* __restrict__ db_m1_soa,
+    const uint32_t* __restrict__ db_m2_soa,
+    const uint16_t* __restrict__ g24_par_4096,
+    const uint8_t* __restrict__ sex_lut_u8,
+    const float* __restrict__ scales,
+    const float* __restrict__ c_est_raw,
+    float* __restrict__ out_scores,
+    int32_t* __restrict__ out_raw,
+    uint32_t N,
+    uint32_t n_groups8,
+    float delta,
+    float lo_total,
+    float bias_scale,
+    float query_bias)
+{
+    __shared__ uint16_t spar[4096];
+    __shared__ uint8_t slut[64 * 256];
+    load_spar_and_sex_lut(g24_par_4096, sex_lut_u8, n_groups8, spar, slut);
+
+    double lo_eff = dmul_rn(5.0, (double)lo_total);
+    uint32_t stride = gridDim.x * blockDim.x;
+    for (uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x; tid < N; tid += stride) {
+        int32_t a1 = 0, a2 = 0;
+        for (uint32_t g = 0; g < n_groups8; ++g) {
+            a1 += score_g24_group8_sex(db_m1_soa, g, N, tid, spar, slut);
+            a2 += score_g24_group8_sex(db_m2_soa, g, N, tid, spar, slut);
+        }
+        int32_t raw = 3 * a1 + 2 * a2;
+        if (out_raw) out_raw[tid] = raw;
+        out_scores[tid] = exact_epilogue_f32(raw, scales[tid], c_est_raw[tid], delta, lo_eff, bias_scale, query_bias);
+    }
+}
+
+extern "C" __global__ void k_cone_3xgolay_150b_sex_scan(
+    const uint32_t* __restrict__ db_m1_soa,
+    const uint32_t* __restrict__ db_m2_soa,
+    const uint32_t* __restrict__ db_m3_soa,
+    const uint16_t* __restrict__ g24_par_4096,
+    const uint8_t* __restrict__ sex_lut_u8,
+    const float* __restrict__ scales,
+    const float* __restrict__ c_est_raw,
+    float* __restrict__ out_scores,
+    int32_t* __restrict__ out_raw,
+    uint32_t N,
+    uint32_t n_groups8,
+    float delta,
+    float lo_total,
+    float bias_scale,
+    float query_bias)
+{
+    __shared__ uint16_t spar[4096];
+    __shared__ uint8_t slut[64 * 256];
+    load_spar_and_sex_lut(g24_par_4096, sex_lut_u8, n_groups8, spar, slut);
+
+    double lo_eff = dmul_rn(9.0, (double)lo_total);
+    uint32_t stride = gridDim.x * blockDim.x;
+    for (uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x; tid < N; tid += stride) {
+        int32_t a1 = 0, a2 = 0, a3 = 0;
+        for (uint32_t g = 0; g < n_groups8; ++g) {
+            a1 += score_g24_group8_sex(db_m1_soa, g, N, tid, spar, slut);
+            a2 += score_g24_group8_sex(db_m2_soa, g, N, tid, spar, slut);
+            a3 += score_g24_group8_sex(db_m3_soa, g, N, tid, spar, slut);
+        }
+        int32_t raw = 4 * a1 + 3 * a2 + 2 * a3;
+        if (out_raw) out_raw[tid] = raw;
+        out_scores[tid] = exact_epilogue_f32(raw, scales[tid], c_est_raw[tid], delta, lo_eff, bias_scale, query_bias);
+    }
+}
+
+extern "C" __global__ void k_cone_4xgolay_200b_sex_scan(
+    const uint32_t* __restrict__ db_m1_soa,
+    const uint32_t* __restrict__ db_m2_soa,
+    const uint32_t* __restrict__ db_m3_soa,
+    const uint32_t* __restrict__ db_m4_soa,
+    const uint16_t* __restrict__ g24_par_4096,
+    const uint8_t* __restrict__ sex_lut_u8,
+    const float* __restrict__ scales,
+    const float* __restrict__ c_est_raw,
+    float* __restrict__ out_scores,
+    int32_t* __restrict__ out_raw,
+    uint32_t N,
+    uint32_t n_groups8,
+    float delta,
+    float lo_total,
+    float bias_scale,
+    float query_bias)
+{
+    __shared__ uint16_t spar[4096];
+    __shared__ uint8_t slut[64 * 256];
+    load_spar_and_sex_lut(g24_par_4096, sex_lut_u8, n_groups8, spar, slut);
+
+    double lo_eff = dmul_rn(21.0, (double)lo_total);
+    uint32_t stride = gridDim.x * blockDim.x;
+    for (uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x; tid < N; tid += stride) {
+        int32_t a1 = 0, a2 = 0, a3 = 0, a4 = 0;
+        for (uint32_t g = 0; g < n_groups8; ++g) {
+            a1 += score_g24_group8_sex(db_m1_soa, g, N, tid, spar, slut);
+            a2 += score_g24_group8_sex(db_m2_soa, g, N, tid, spar, slut);
+            a3 += score_g24_group8_sex(db_m3_soa, g, N, tid, spar, slut);
+            a4 += score_g24_group8_sex(db_m4_soa, g, N, tid, spar, slut);
+        }
+        int32_t raw = 8 * a1 + 6 * a2 + 4 * a3 + 3 * a4;
+        if (out_raw) out_raw[tid] = raw;
+        out_scores[tid] = exact_epilogue_f32(raw, scales[tid], c_est_raw[tid], delta, lo_eff, bias_scale, query_bias);
+    }
+}
+
+// ============================================================================
+// 9. v3.1.0 Progressive Split-Slab 0.5b -> 1.5b/2.0b Exact Sextet-LUT Kernels
+// ============================================================================
+
+extern "C" __global__ void k_cone_progressive_stage1_sex_compact(
+    const uint32_t* __restrict__ db_m1_soa,
+    const uint16_t* __restrict__ g24_par_4096,
+    const uint8_t* __restrict__ sex_lut_u8,
+    const float* __restrict__ s1_scales,
+    const float* __restrict__ net_bias1,
+    const float* __restrict__ res_tan1_pad,
+    uint32_t* __restrict__ out_surv_ids,
+    int32_t* __restrict__ out_surv_raw_a1,
+    uint32_t* __restrict__ out_surv_count,
+    uint32_t N,
+    uint32_t n_groups8,
+    float delta,
+    float lo_plus_eta,
+    float alpha,
+    float q_eff_udel,
+    float ip_thresh,
+    uint32_t max_surv)
+{
+    __shared__ uint16_t spar[4096];
+    __shared__ uint8_t slut[64 * 256];
+    load_spar_and_sex_lut(g24_par_4096, sex_lut_u8, n_groups8, spar, slut);
+
+    uint32_t stride = gridDim.x * blockDim.x;
+    for (uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x; tid < N; tid += stride) {
+        int32_t a1 = 0;
+        for (uint32_t g = 0; g < n_groups8; ++g) {
+            a1 += score_g24_group8_sex(db_m1_soa, g, N, tid, spar, slut);
+        }
+        float inner_ub = fmaf(delta, (float)a1, lo_plus_eta);
+        float ub = s1_scales[tid] * inner_ub + alpha * net_bias1[tid] + res_tan1_pad[tid] * q_eff_udel;
+        if (ub > ip_thresh) {
+            uint32_t slot = atomicAdd(out_surv_count, 1u);
+            if (slot < max_surv) {
+                out_surv_ids[slot] = tid;
+                out_surv_raw_a1[slot] = a1;
+            }
+        }
+    }
+}
+
+extern "C" __global__ void k_cone_progressive_3xgolay_stage2_sex_refine(
+    const uint32_t* __restrict__ db_m2_soa,
+    const uint32_t* __restrict__ db_m3_soa,
+    const uint16_t* __restrict__ g24_par_4096,
+    const uint8_t* __restrict__ sex_lut_u8,
+    const float* __restrict__ s2_scales,
+    const float* __restrict__ c2_est_raw,
+    const uint32_t* __restrict__ surv_ids,
+    const int32_t* __restrict__ surv_raw_a1,
+    float* __restrict__ out_surv_scores,
+    uint32_t N,
+    uint32_t n_surv,
+    uint32_t n_groups8,
+    float delta,
+    float lo_total,
+    float bias_scale,
+    float query_bias)
+{
+    __shared__ uint16_t spar[4096];
+    __shared__ uint8_t slut[64 * 256];
+    load_spar_and_sex_lut(g24_par_4096, sex_lut_u8, n_groups8, spar, slut);
+
+    double lo_eff = dmul_rn(9.0, (double)lo_total);
+    uint32_t sid = blockIdx.x * blockDim.x + threadIdx.x;
+    if (sid >= n_surv) return;
+    uint32_t tid = surv_ids[sid];
+    int32_t a1 = surv_raw_a1[sid];
+    int32_t a2 = 0, a3 = 0;
+    for (uint32_t g = 0; g < n_groups8; ++g) {
+        a2 += score_g24_group8_sex(db_m2_soa, g, N, tid, spar, slut);
+        a3 += score_g24_group8_sex(db_m3_soa, g, N, tid, spar, slut);
+    }
+    int32_t raw = 4 * a1 + 3 * a2 + 2 * a3;
+    out_surv_scores[sid] = exact_epilogue_f32(raw, s2_scales[tid], c2_est_raw[tid], delta, lo_eff, bias_scale, query_bias);
+}
+
+extern "C" __global__ void k_cone_progressive_4xgolay_stage2_sex_refine(
+    const uint32_t* __restrict__ db_m2_soa,
+    const uint32_t* __restrict__ db_m3_soa,
+    const uint32_t* __restrict__ db_m4_soa,
+    const uint16_t* __restrict__ g24_par_4096,
+    const uint8_t* __restrict__ sex_lut_u8,
+    const float* __restrict__ s2_scales,
+    const float* __restrict__ c2_est_raw,
+    const uint32_t* __restrict__ surv_ids,
+    const int32_t* __restrict__ surv_raw_a1,
+    float* __restrict__ out_surv_scores,
+    uint32_t N,
+    uint32_t n_surv,
+    uint32_t n_groups8,
+    float delta,
+    float lo_total,
+    float bias_scale,
+    float query_bias)
+{
+    __shared__ uint16_t spar[4096];
+    __shared__ uint8_t slut[64 * 256];
+    load_spar_and_sex_lut(g24_par_4096, sex_lut_u8, n_groups8, spar, slut);
+
+    double lo_eff = dmul_rn(21.0, (double)lo_total);
+    uint32_t sid = blockIdx.x * blockDim.x + threadIdx.x;
+    if (sid >= n_surv) return;
+    uint32_t tid = surv_ids[sid];
+    int32_t a1 = surv_raw_a1[sid];
+    int32_t a2 = 0, a3 = 0, a4 = 0;
+    for (uint32_t g = 0; g < n_groups8; ++g) {
+        a2 += score_g24_group8_sex(db_m2_soa, g, N, tid, spar, slut);
+        a3 += score_g24_group8_sex(db_m3_soa, g, N, tid, spar, slut);
+        a4 += score_g24_group8_sex(db_m4_soa, g, N, tid, spar, slut);
+    }
+    int32_t raw = 8 * a1 + 6 * a2 + 4 * a3 + 3 * a4;
+    out_surv_scores[sid] = exact_epilogue_f32(raw, s2_scales[tid], c2_est_raw[tid], delta, lo_eff, bias_scale, query_bias);
+}
+
+// ============================================================================
+// 10. Fair GPU Baselines for Stage-0/Stage-1: ExRaBitQ-2.0b & E8Q-FS-1.0b
+// ============================================================================
+
+extern "C" __global__ void k_exrabitq_2b_scan(
+    const uint32_t* __restrict__ db_hi_soa, // n_words32 * N
+    const uint32_t* __restrict__ db_lo_soa, // n_words32 * N
+    const uint16_t* __restrict__ q_nib_lut_h16,
+    const float* __restrict__ scales,
+    const float* __restrict__ c_est_raw,
+    float* __restrict__ out_scores,
+    uint32_t N,
+    uint32_t n_words32,
+    float neg_alpha)
+{
+    __shared__ uint16_t slut[384 * 16];
+    uint32_t lut_len = n_words32 * 128u;
+    for (uint32_t i = threadIdx.x; i < lut_len; i += blockDim.x) slut[i] = q_nib_lut_h16[i];
+    __syncthreads();
+
+    uint32_t stride = gridDim.x * blockDim.x;
+    for (uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x; tid < N; tid += stride) {
+        float ahi = 0.0f, alo = 0.0f;
+        for (uint32_t w = 0; w < n_words32; ++w) {
+            uint32_t vh = db_hi_soa[(size_t)w * N + tid];
+            uint32_t vl = db_lo_soa[(size_t)w * N + tid];
+            uint32_t b = w * 128u;
+            ahi += f16_to_f32(slut[b +   0u + ( vh        & 0xFu)])
+                 + f16_to_f32(slut[b +  16u + ((vh >>  4) & 0xFu)])
+                 + f16_to_f32(slut[b +  32u + ((vh >>  8) & 0xFu)])
+                 + f16_to_f32(slut[b +  48u + ((vh >> 12) & 0xFu)])
+                 + f16_to_f32(slut[b +  64u + ((vh >> 16) & 0xFu)])
+                 + f16_to_f32(slut[b +  80u + ((vh >> 20) & 0xFu)])
+                 + f16_to_f32(slut[b +  96u + ((vh >> 24) & 0xFu)])
+                 + f16_to_f32(slut[b + 112u + ((vh >> 28) & 0xFu)]);
+            alo += f16_to_f32(slut[b +   0u + ( vl        & 0xFu)])
+                 + f16_to_f32(slut[b +  16u + ((vl >>  4) & 0xFu)])
+                 + f16_to_f32(slut[b +  32u + ((vl >>  8) & 0xFu)])
+                 + f16_to_f32(slut[b +  48u + ((vl >> 12) & 0xFu)])
+                 + f16_to_f32(slut[b +  64u + ((vl >> 16) & 0xFu)])
+                 + f16_to_f32(slut[b +  80u + ((vl >> 20) & 0xFu)])
+                 + f16_to_f32(slut[b +  96u + ((vl >> 24) & 0xFu)])
+                 + f16_to_f32(slut[b + 112u + ((vl >> 28) & 0xFu)]);
+        }
+        out_scores[tid] = scales[tid] * (2.0f * ahi + alo) + neg_alpha * c_est_raw[tid];
+    }
+}
+
+extern "C" __global__ void k_e8q_fs_1b_scan(
+    const uint32_t* __restrict__ db_u32_soa, // (n_blk8 / 4) * N (4 x 8-bit antipodal E8Q codes)
+    const int8_t* __restrict__ q_e8_lut_i8,  // n_blk8 * 128 int8 (<= 24 KiB at D=1536)
+    const float* __restrict__ scales,
+    const float* __restrict__ c_est_raw,
+    float* __restrict__ out_scores,
+    uint32_t N,
+    uint32_t n_words32, // n_blk8 / 4
+    float delta,
+    float neg_alpha)
+{
+    __shared__ int8_t slut[192 * 128]; // 24 KiB for D <= 1536 (192 x 8D blocks)
+    uint32_t lut_u32 = n_words32 * 4u * 32u; // 128 bytes / 4 = 32 uint32 per 8D block
+    const uint32_t* src32 = reinterpret_cast<const uint32_t*>(q_e8_lut_i8);
+    uint32_t* dst32 = reinterpret_cast<uint32_t*>(slut);
+    for (uint32_t i = threadIdx.x; i < lut_u32; i += blockDim.x) dst32[i] = src32[i];
+    __syncthreads();
+
+    uint32_t stride = gridDim.x * blockDim.x;
+    for (uint32_t tid = blockIdx.x * blockDim.x + threadIdx.x; tid < N; tid += stride) {
+        int32_t acc = 0;
+        for (uint32_t w = 0; w < n_words32; ++w) {
+            uint32_t v = db_u32_soa[(size_t)w * N + tid];
+            uint32_t b = w * 512u;
+            uint32_t c0 =  v        & 0xFFu;
+            uint32_t c1 = (v >>  8) & 0xFFu;
+            uint32_t c2 = (v >> 16) & 0xFFu;
+            uint32_t c3 = (v >> 24) & 0xFFu;
+            int32_t x0 = (int32_t)slut[b +   0u + (c0 & 0x7Fu)];
+            int32_t x1 = (int32_t)slut[b + 128u + (c1 & 0x7Fu)];
+            int32_t x2 = (int32_t)slut[b + 256u + (c2 & 0x7Fu)];
+            int32_t x3 = (int32_t)slut[b + 384u + (c3 & 0x7Fu)];
+            acc += (c0 & 0x80u) ? -x0 : x0;
+            acc += (c1 & 0x80u) ? -x1 : x1;
+            acc += (c2 & 0x80u) ? -x2 : x2;
+            acc += (c3 & 0x80u) ? -x3 : x3;
+        }
+        out_scores[tid] = scales[tid] * (delta * (float)acc) + neg_alpha * c_est_raw[tid];
+    }
 }

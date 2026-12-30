@@ -2,7 +2,7 @@
 version: "v0.4"
 
 project:
-  name: "Cone-RaBitQ v3.0.0: Spherical-Wilson Bounds, Asymmetric Order-Lattice & GFNI-Golay/Leech Formal Certificates"
+  name: "Cone-RaBitQ v3.1.0: Spherical-Wilson Bounds, Asymmetric Order-Lattice & Multi-Layer GFNI-Golay/Leech Formal Certificates"
   description: >-
     Pure-Init Lean 4.36.0 (0 Mathlib, 0 sorry, 0 native_decide) formal verification suite for
     Cone-RaBitQ covering (1) General Unit-Codebook Spherical-Wilson bounds, Cone-Axis alpha*
@@ -11,9 +11,11 @@ project:
     (2) Asymmetric sparse order-lattice, contrapositive Belnap 4-valued closure, SiftMax
     propagation, joint 4-channel branch-and-bound pruning, and Bloom-cone pigeonhole lower
     bounds (`AsymmetricLatticeProof.lean`), and (3) Algebraic 24D GFNI-Golay/Leech &
-    Progressive Split-Slab 2xGolay certificates (`GolayLeechConeProof.lean`), paired with
-    3 mandatory failing negative soundness gates (`ConeRaBitQNeg.lean`,
-    `AsymmetricLatticeNeg.lean`, `GolayLeechConeNeg.lean`).
+    Multi-Layer 3xGolay (1.5 bpd) / 4xGolay (2.0 bpd) / Progressive Split-Slab 0.5b->1.5b/2.0b
+    certificates (`GolayLeechConeProof.lean`, 16 constructive v3.1.0 theorems with 0 Classical.choice),
+    paired with 6 mandatory failing negative soundness gates (`ConeRaBitQNeg.lean`,
+    `AsymmetricLatticeNeg.lean`, `GolayLeechConeNeg.lean`, `GolayMultilayerNeg_01_err_bound_Neg.lean`,
+    `GolayMultilayerNeg_02_u16_overflow_Neg.lean`, `GolayMultilayerNeg_03_prog_union_Neg.lean`).
   authors:
     - "Jordan D. Endres"
   responsible_maintainers:
@@ -31,16 +33,16 @@ classification:
     - "68V15"
 
 sources:
-  - title: "Cone-RaBitQ v3.0.0: Cone-Axis alpha* Projection, Exact Spherical-Wilson Bounds, Algebraic 24D GFNI-Golay/Leech & Progressive 2xGolay Codecs, and 61 Lean 4.36.0 Proofs"
+  - title: "Cone-RaBitQ v3.1.0: Multi-Layer Algebraic 24D GFNI-Golay (1.5/2.0 bpd), Progressive Split-Slab 0.5b->2.0b SIMD/CUDA Codecs, Exact Spherical-Wilson Bounds, and 112 Lean 4.36.0 Proofs"
     authors:
       - "Jordan D. Endres"
-    id: "https://doi.org/10.5281/zenodo.25184750"
+    id: "https://doi.org/10.5281/zenodo.24975817"
     type: "software"
-    location: "proofs/lean/ (Theorems 1-3, Corollary 1, Asymmetric Order-Lattice, Theorems 4A-4D)"
+    location: "proofs/lean/ (Theorems 1-3, Corollary 1, Asymmetric Order-Lattice, Theorems 4A-4D & 5A-5E)"
     relationship: "formalizes"
     license: "MIT"
     author_endorsement: "participated"
-    note: "v3.0.0 Zenodo archival DOI (Concept DOI: https://doi.org/10.5281/zenodo.24975817)."
+    note: "Zenodo Concept DOI representing all releases (prior v3.0.0 archival DOI: https://doi.org/10.5281/zenodo.25184750)."
 
 related_formalizations:
   - id: "https://github.com/pmhayden/passive-quantum-memory"
@@ -53,7 +55,7 @@ automation:
       models:
         - "Gemini 4 Neon (XHigh)"
       framework: "Antigravity"
-      tool_setup: "Pure-Init Lean 4.36.0 Lake build, #guard_msgs exact axiom pinning, 3 failing negative soundness gates, and agy-verify 5-kernel Palomar replay"
+      tool_setup: "Pure-Init Lean 4.36.0 Lake build, #guard_msgs exact axiom pinning, 6 failing negative soundness gates, and agy-verify 5-kernel Palomar replay"
       cost:
         hardware: "CPU-only Lean 4.36.0 verification (0 B GPU)"
   notes: >-
@@ -66,8 +68,11 @@ status:
   scope: >-
     Covers all 3 positive Pure-Init Lean 4.36.0 modules (`ConeRaBitQProof.lean`,
     `AsymmetricLatticeProof.lean`, `GolayLeechConeProof.lean`), umbrella module `ConeRaBitQ.lean`,
-    `Challenge.lean` (96 pinned public theorems, 0 sorry, 0 native_decide), and 3 failing
-    negative controls (`ConeRaBitQNeg.lean`, `AsymmetricLatticeNeg.lean`, `GolayLeechConeNeg.lean`).
+    `Challenge.lean` (112 pinned public theorems: 96 preserved v3.0.0 + 16 constructive v3.1.0 with
+    0 Classical.choice, 0 sorry, 0 native_decide), and 6 failing negative controls
+    (`ConeRaBitQNeg.lean`, `AsymmetricLatticeNeg.lean`, `GolayLeechConeNeg.lean`,
+    `GolayMultilayerNeg_01_err_bound_Neg.lean`, `GolayMultilayerNeg_02_u16_overflow_Neg.lean`,
+    `GolayMultilayerNeg_03_prog_union_Neg.lean`).
   sorry_count: 0
   sorry_in_definitions: 0
   axioms:
@@ -114,6 +119,24 @@ status:
     - declaration: "ConeRaBitQ.GolayLeech.progressive_two_stage_prune_sound"
       file: "proofs/lean/GolayLeechConeProof.lean"
       sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.shared_lut_threegolay_error_bound"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.shared_lut_fourgolay_error_bound"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.u16_chunk32_no_overflow"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.i32_multilayer_no_overflow"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.unbiased_rescale_radial_exact"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
+    - declaration: "ConeRaBitQ.GolayLeech.progressive_multilayer_prune_sound"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      sorry_count: 0
 
 alignment:
   namespace: "ConeRaBitQ"
@@ -140,5 +163,9 @@ alignment:
       status: "Proved"
     - source: "Theorem 4A-4D (GFNI-Golay/Leech & Progressive 2xGolay Soundness)"
       lean: "ConeRaBitQ.GolayLeech.progressive_two_stage_prune_sound"
+      file: "proofs/lean/GolayLeechConeProof.lean"
+      status: "Proved"
+    - source: "Theorem 5A-5E (Multi-Layer 3x/4xGolay Shared-LUT Error, u16/i32 Overflow-Free, Unbiased Rescaling & Progressive 0.5b->2.0b)"
+      lean: "ConeRaBitQ.GolayLeech.progressive_multilayer_prune_sound"
       file: "proofs/lean/GolayLeechConeProof.lean"
       status: "Proved"

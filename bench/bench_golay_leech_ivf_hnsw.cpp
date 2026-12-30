@@ -261,7 +261,46 @@ enum class MethodFamily : std::uint8_t {
     RaBitQ1b = 0,
     SphereScan = 1,
     GolayLeech = 2,
+    ExRaBitQ2b = 3,
+    E8QFS = 4,
 };
+
+std::vector<float> build_e8q_lines_soa() {
+    std::vector<std::array<float, 8>> lines;
+    lines.reserve(128);
+    const float inv_s2 = static_cast<float>(1.0 / std::sqrt(2.0));
+    for (int i = 0; i < 8; ++i) {
+        for (int j = i + 1; j < 8; ++j) {
+            for (float sj : {-1.0f, 1.0f}) {
+                std::array<float, 8> v{};
+                v[static_cast<std::size_t>(i)] = inv_s2;
+                v[static_cast<std::size_t>(j)] = sj * inv_s2;
+                lines.push_back(v);
+            }
+        }
+    }
+    const float inv_s8 = static_cast<float>(1.0 / std::sqrt(8.0));
+    for (unsigned mask = 0; mask < 128u; ++mask) {
+        unsigned pop = 0;
+        for (unsigned b = 0; b < 7u; ++b) pop += (mask >> b) & 1u;
+        if ((pop & 1u) == 0u) {
+            std::array<float, 8> v{};
+            v[0] = inv_s8;
+            for (unsigned b = 0; b < 7u; ++b) v[b + 1u] = ((mask >> b) & 1u) ? -inv_s8 : inv_s8;
+            lines.push_back(v);
+        }
+    }
+    for (int i = 0; i < 8; ++i) {
+        std::array<float, 8> v{};
+        v[static_cast<std::size_t>(i)] = 1.0f;
+        lines.push_back(v);
+    }
+    std::vector<float> soa(8u * 128u, 0.0f);
+    for (std::size_t k = 0; k < 128u; ++k) {
+        for (std::size_t c = 0; c < 8u; ++c) soa[c * 128u + k] = lines[k][c];
+    }
+    return soa;
+}
 
 struct MethodSpec {
     std::string name;
@@ -309,8 +348,10 @@ struct IvfResult {
 struct ClusterData {
     std::vector<std::uint32_t> ids;
     std::vector<std::uint8_t> blocks;       ///< Primary striped codes
-    std::vector<std::uint8_t> blocks_m2;    ///< Striped m2 (TwoGolay_100b)
-    std::vector<std::uint8_t> row_m2;       ///< Row-major m2 (ProgressiveTwoGolay)
+    std::vector<std::uint8_t> blocks_m2;    ///< Striped m2 (2x/3x/4xGolay) or lo plane (ExRaBitQ2b)
+    std::vector<std::uint8_t> blocks_m3;    ///< Striped m3 (3x/4xGolay)
+    std::vector<std::uint8_t> blocks_m4;    ///< Striped m4 (4xGolay)
+    std::vector<std::uint8_t> row_m2;       ///< Contiguous row-major [m2 (|| m3 || m4)] (Progressive)
 
     // Primary metadata (Stage-1 for ProgressiveTwoGolay)
     std::vector<float> s_scale;
@@ -337,7 +378,7 @@ public:
           is_cosine_(is_cosine),
           rot_(dim, RotatorKind::KroneckerHadamard, kDefaultRotSeed) {
         d_rot_ = rot_.padded_dims();
-        if (spec_.family == MethodFamily::RaBitQ1b) {
+        if (spec_.family == MethodFamily::RaBitQ1b || spec_.family == MethodFamily::ExRaBitQ2b) {
             d_eff_ = d_rot_;
             num_groups_ = d_eff_ / 4u;
             blk_sz_ = kBlockSize;
@@ -345,6 +386,12 @@ public:
             cb_view_ = get_spherescan_codebook(spec_.ss_preset);
             d_eff_ = ((d_rot_ + cb_view_.block_dims - 1u) / cb_view_.block_dims) * cb_view_.block_dims;
             num_groups_ = d_eff_ / cb_view_.block_dims;
+            blk_sz_ = kSphereScanBlockSize;
+        } else if (spec_.family == MethodFamily::E8QFS) {
+            e8q_storage_ = build_e8q_lines_soa();
+            cb_view_ = SphereScanCodebookView{"E8Q-FS-1.0b", 8u, 128u, e8q_storage_.data(), false};
+            d_eff_ = ((d_rot_ + 7u) / 8u) * 8u;
+            num_groups_ = d_eff_ / 8u;
             blk_sz_ = kSphereScanBlockSize;
         } else {
             n_blk24_ = golay_num_blocks24(d_rot_);
@@ -395,9 +442,12 @@ public:
                 std::vector<double> r_rot64(d_rot_);
                 std::vector<float> r_rot(d_eff_, 0.0f);
                 std::vector<std::uint8_t> nibs(num_groups_);
+                std::vector<std::uint8_t> nibs_lo(num_groups_);
                 std::vector<std::uint8_t> g8_buf(n_blk24_pad_, 0);
                 std::vector<std::uint16_t> m1_buf(n_blk24_pad_, 0);
                 std::vector<std::uint16_t> m2_buf(n_blk24_pad_, 0);
+                std::vector<std::uint16_t> m3_buf(n_blk24_pad_, 0);
+                std::vector<std::uint16_t> m4_buf(n_blk24_pad_, 0);
                 std::vector<std::uint8_t> spk_buf(n_blk24_pad_, 0);
 
                 for (std::size_t cid = tid; cid < n_clusters_; cid += n_threads) {
@@ -423,23 +473,40 @@ public:
                         cl.blocks.assign(n_blks * num_groups_ * 16u, 0);
                         t_code_b[tid] += cl.blocks.size();
                         t_s1_b[tid] += cl.blocks.size();
-                    } else if (spec_.family == MethodFamily::SphereScan) {
+                    } else if (spec_.family == MethodFamily::ExRaBitQ2b) {
+                        cl.blocks.assign(n_blks * num_groups_ * 16u, 0);
+                        cl.blocks_m2.assign(n_blks * num_groups_ * 16u, 0);
+                        t_code_b[tid] += cl.blocks.size() + cl.blocks_m2.size();
+                        t_s1_b[tid] += cl.blocks.size() + cl.blocks_m2.size();
+                    } else if (spec_.family == MethodFamily::SphereScan || spec_.family == MethodFamily::E8QFS) {
                         cl.blocks.assign(n_blks * num_groups_ * kSphereScanBlockSize, 0);
                         t_code_b[tid] += cl.blocks.size();
                         t_s1_b[tid] += cl.blocks.size();
                     } else {
                         const std::size_t bpv = golay_primary_bytes_per_vec(n_blk24_pad_, spec_.gl_preset);
+                        const std::size_t row_b = (n_blk24_pad_ / 2u) * 3u;
+                        const std::size_t layer_b = n_blks * row_b * kGolayBlockSize;
                         cl.blocks.assign(n_blks * bpv * kGolayBlockSize, 0);
                         t_s1_b[tid] += cl.blocks.size();
                         t_code_b[tid] += cl.blocks.size();
                         if (spec_.gl_preset == GolayLeechPreset::TwoGolay_100b) {
-                            const std::size_t bpv2 = (n_blk24_pad_ / 2u) * 3u;
-                            cl.blocks_m2.assign(n_blks * bpv2 * kGolayBlockSize, 0);
-                            t_code_b[tid] += cl.blocks_m2.size();
-                            t_s1_b[tid] += cl.blocks_m2.size();
-                        } else if (spec_.gl_preset == GolayLeechPreset::ProgressiveTwoGolay) {
-                            const std::size_t row_b = (n_blk24_pad_ / 2u) * 3u;
-                            cl.row_m2.assign(cnt * row_b, 0);
+                            cl.blocks_m2.assign(layer_b, 0);
+                            t_code_b[tid] += layer_b;
+                            t_s1_b[tid] += layer_b;
+                        } else if (spec_.gl_preset == GolayLeechPreset::ThreeGolay_150b) {
+                            cl.blocks_m2.assign(layer_b, 0);
+                            cl.blocks_m3.assign(layer_b, 0);
+                            t_code_b[tid] += 2u * layer_b;
+                            t_s1_b[tid] += 2u * layer_b;
+                        } else if (spec_.gl_preset == GolayLeechPreset::FourGolay_200b) {
+                            cl.blocks_m2.assign(layer_b, 0);
+                            cl.blocks_m3.assign(layer_b, 0);
+                            cl.blocks_m4.assign(layer_b, 0);
+                            t_code_b[tid] += 3u * layer_b;
+                            t_s1_b[tid] += 3u * layer_b;
+                        } else if (is_progressive_golay_preset(spec_.gl_preset)) {
+                            const std::size_t ex_l = golay_num_layers(spec_.gl_preset) - 1u;
+                            cl.row_m2.assign(cnt * ex_l * row_b, 0);
                             t_code_b[tid] += cl.row_m2.size();
                             cl.s2_scale.assign(pad_cnt, 0.0f);
                             cl.c2_est_raw.assign(pad_cnt, 0.0f);
@@ -496,7 +563,41 @@ public:
                             t_align[tid] += align;
                             t_tan[tid] += tan_t;
                             t_cnt[tid] += 1;
-                        } else if (spec_.family == MethodFamily::SphereScan) {
+                        } else if (spec_.family == MethodFamily::ExRaBitQ2b) {
+                            rot_.rotate_f64(res, r_rot64);
+                            const double tau = 0.9957 * (r_norm / std::sqrt(static_cast<double>(d_eff_)));
+                            double dot_rv = 0.0, dot_mo = 0.0, v_nsq = 0.0;
+                            for (std::size_t g = 0; g < num_groups_; ++g) {
+                                std::uint8_t nh = 0, nl = 0;
+                                for (std::size_t k = 0; k < 4u; ++k) {
+                                    const std::size_t idx = g * 4u + k;
+                                    const double rv = r_rot64[idx];
+                                    const bool bh = (rv >= 0.0);
+                                    const bool bl = (rv >= tau) || (rv >= -tau && rv < 0.0);
+                                    if (bh) nh |= static_cast<std::uint8_t>(1u << k);
+                                    if (bl) nl |= static_cast<std::uint8_t>(1u << k);
+                                    const double v = (bh ? 2.0 : -2.0) + (bl ? 1.0 : -1.0);
+                                    dot_rv += rv * v;
+                                    dot_mo += v * static_cast<double>(crot[idx]);
+                                    v_nsq += v * v;
+                                }
+                                nibs[g] = nh;
+                                nibs_lo[g] = nl;
+                            }
+                            pack_nibbles_into_block(nibs, slot, num_groups_, cl.blocks);
+                            pack_nibbles_into_block(nibs_lo, slot, num_groups_, cl.blocks_m2);
+                            const double align = std::clamp(dot_rv / (r_norm * std::sqrt(v_nsq)), 1e-6, 1.0);
+                            const double sc = r_nsq / dot_rv;
+                            const double tan_t = compute_tan_from_alignment(align);
+                            cl.s_scale[slot] = static_cast<float>(sc);
+                            cl.c_est_raw[slot] = static_cast<float>(sc * dot_mo);
+                            cl.net_bias[slot] = static_cast<float>(x_dot_c - sc * dot_mo);
+                            cl.tan_theta[slot] = static_cast<float>(tan_t);
+                            cl.res_tan_pad[slot] = static_cast<float>(r_norm * tan_t * 1.00001);
+                            t_align[tid] += align;
+                            t_tan[tid] += tan_t;
+                            t_cnt[tid] += 1;
+                        } else if (spec_.family == MethodFamily::SphereScan || spec_.family == MethodFamily::E8QFS) {
                             rot_.rotate_f32(res, r_rot_raw);
                             std::fill(r_rot.begin(), r_rot.end(), 0.0f);
                             std::copy_n(r_rot_raw.data(), d_rot_, r_rot.data());
@@ -646,7 +747,8 @@ public:
                                 t_align[tid] += align;
                                 t_tan[tid] += tan_t;
                                 t_cnt[tid] += 1;
-                            } else {
+                            } else if (spec_.gl_preset == GolayLeechPreset::TwoGolay_100b ||
+                                       spec_.gl_preset == GolayLeechPreset::ProgressiveTwoGolay) {
                                 std::fill(m1_buf.begin(), m1_buf.end(), std::uint16_t{0});
                                 std::fill(m2_buf.begin(), m2_buf.end(), std::uint16_t{0});
                                 const float alpha_blk = optimal_2xgolay_alpha(d_rot_, r_norm);
@@ -716,6 +818,146 @@ public:
                                     t_tan[tid] += tan12;
                                     t_cnt[tid] += 1;
                                 }
+                            } else if (spec_.gl_preset == GolayLeechPreset::ThreeGolay_150b ||
+                                       spec_.gl_preset == GolayLeechPreset::ProgressiveThreeGolay) {
+                                std::fill(m1_buf.begin(), m1_buf.end(), std::uint16_t{0});
+                                std::fill(m2_buf.begin(), m2_buf.end(), std::uint16_t{0});
+                                std::fill(m3_buf.begin(), m3_buf.end(), std::uint16_t{0});
+                                const float alpha_blk = optimal_3xgolay_alpha(d_rot_, r_norm);
+                                double dot_r1 = 0.0, dot_m1 = 0.0, dot_r3 = 0.0, dot_m3 = 0.0;
+                                std::uint64_t norm3_sq = 0;
+                                for (std::size_t b = 0; b < n_blk24_; ++b) {
+                                    const float* rb = r_rot.data() + 24u * b;
+                                    const float* mb = crot + 24u * b;
+                                    const auto ms = encode_3xgolay_block(rb, alpha_blk, spec_.preserve_m1_exact);
+                                    m1_buf[b] = ms[0]; m2_buf[b] = ms[1]; m3_buf[b] = ms[2];
+                                    const std::uint32_t cw1 = gtb.g24_bits[ms[0]];
+                                    const std::uint32_t cw2 = gtb.g24_bits[ms[1]];
+                                    const std::uint32_t cw3 = gtb.g24_bits[ms[2]];
+                                    norm3_sq += threegolay_block_norm_sq(ms[0], ms[1], ms[2]);
+                                    for (std::size_t j = 0; j < 24u; ++j) {
+                                        const double c1 = ((cw1 >> j) & 1u) ? -1.0 : 1.0;
+                                        const double c2 = ((cw2 >> j) & 1u) ? -1.0 : 1.0;
+                                        const double c3 = ((cw3 >> j) & 1u) ? -1.0 : 1.0;
+                                        const double v3 = 4.0 * c1 + 3.0 * c2 + 2.0 * c3;
+                                        dot_r1 += static_cast<double>(rb[j]) * c1;
+                                        dot_m1 += static_cast<double>(mb[j]) * c1;
+                                        dot_r3 += static_cast<double>(rb[j]) * v3;
+                                        dot_m3 += static_cast<double>(mb[j]) * v3;
+                                    }
+                                }
+                                pack_g24_into_stripe64(m1_buf, slot, n_blk24_pad_, cl.blocks);
+                                const double o3_norm = std::sqrt(static_cast<double>(norm3_sq));
+                                const double c3a = (dot_r3 > 1e-12 && o3_norm > 0.0)
+                                                       ? std::clamp(dot_r3 / (r_norm * o3_norm), 1e-6, 1.0)
+                                                       : 1e-6;
+                                const double sc3 = (dot_r3 > 1e-12) ? (r_nsq / dot_r3) : 0.0;
+                                const double tan3 = compute_tan_from_alignment(c3a);
+                                if (spec_.gl_preset == GolayLeechPreset::ThreeGolay_150b) {
+                                    pack_g24_into_stripe64(m2_buf, slot, n_blk24_pad_, cl.blocks_m2);
+                                    pack_g24_into_stripe64(m3_buf, slot, n_blk24_pad_, cl.blocks_m3);
+                                    cl.s_scale[slot] = static_cast<float>(sc3);
+                                    cl.c_est_raw[slot] = static_cast<float>(sc3 * dot_m3);
+                                    cl.net_bias[slot] = static_cast<float>(x_dot_c - sc3 * dot_m3);
+                                    cl.tan_theta[slot] = static_cast<float>(tan3);
+                                    cl.res_tan_pad[slot] = static_cast<float>(r_norm * tan3 * 1.00001);
+                                    t_align[tid] += c3a;
+                                    t_tan[tid] += tan3;
+                                    t_cnt[tid] += 1;
+                                } else {
+                                    const std::size_t row_b = (n_blk24_pad_ / 2u) * 3u;
+                                    std::uint8_t* dst = cl.row_m2.data() + slot * 2u * row_b;
+                                    pack_g24_row(m2_buf, n_blk24_pad_, std::span<std::uint8_t>(dst, row_b));
+                                    pack_g24_row(m3_buf, n_blk24_pad_, std::span<std::uint8_t>(dst + row_b, row_b));
+                                    const double o1_norm = std::sqrt(static_cast<double>(24u * n_blk24_));
+                                    const double c1 = (dot_r1 > 1e-12) ? std::clamp(dot_r1 / (r_norm * o1_norm), 1e-6, 1.0) : 1e-6;
+                                    const double sc1 = (dot_r1 > 1e-12) ? (r_nsq / dot_r1) : 0.0;
+                                    const double tan1 = compute_tan_from_alignment(c1);
+                                    cl.s_scale[slot] = static_cast<float>(sc1);
+                                    cl.c_est_raw[slot] = static_cast<float>(sc1 * dot_m1);
+                                    cl.net_bias[slot] = static_cast<float>(x_dot_c - sc1 * dot_m1);
+                                    cl.tan_theta[slot] = static_cast<float>(tan1);
+                                    cl.res_tan_pad[slot] = static_cast<float>(r_norm * tan1 * 1.00001);
+                                    cl.s2_scale[slot] = static_cast<float>(sc3);
+                                    cl.c2_est_raw[slot] = static_cast<float>(sc3 * dot_m3);
+                                    cl.tan2_theta[slot] = static_cast<float>(tan3);
+                                    t_align[tid] += c1;
+                                    t_align2[tid] += c3a;
+                                    t_tan[tid] += tan3;
+                                    t_cnt[tid] += 1;
+                                }
+                            } else {
+                                std::fill(m1_buf.begin(), m1_buf.end(), std::uint16_t{0});
+                                std::fill(m2_buf.begin(), m2_buf.end(), std::uint16_t{0});
+                                std::fill(m3_buf.begin(), m3_buf.end(), std::uint16_t{0});
+                                std::fill(m4_buf.begin(), m4_buf.end(), std::uint16_t{0});
+                                const float alpha_blk = optimal_4xgolay_alpha(d_rot_, r_norm);
+                                double dot_r1 = 0.0, dot_m1 = 0.0, dot_r4 = 0.0, dot_m4 = 0.0;
+                                std::uint64_t norm4_sq = 0;
+                                for (std::size_t b = 0; b < n_blk24_; ++b) {
+                                    const float* rb = r_rot.data() + 24u * b;
+                                    const float* mb = crot + 24u * b;
+                                    const auto ms = encode_4xgolay_block(rb, alpha_blk, spec_.preserve_m1_exact);
+                                    m1_buf[b] = ms[0]; m2_buf[b] = ms[1]; m3_buf[b] = ms[2]; m4_buf[b] = ms[3];
+                                    const std::uint32_t cw1 = gtb.g24_bits[ms[0]];
+                                    const std::uint32_t cw2 = gtb.g24_bits[ms[1]];
+                                    const std::uint32_t cw3 = gtb.g24_bits[ms[2]];
+                                    const std::uint32_t cw4 = gtb.g24_bits[ms[3]];
+                                    norm4_sq += fourgolay_block_norm_sq(ms[0], ms[1], ms[2], ms[3]);
+                                    for (std::size_t j = 0; j < 24u; ++j) {
+                                        const double c1 = ((cw1 >> j) & 1u) ? -1.0 : 1.0;
+                                        const double c2 = ((cw2 >> j) & 1u) ? -1.0 : 1.0;
+                                        const double c3 = ((cw3 >> j) & 1u) ? -1.0 : 1.0;
+                                        const double c4 = ((cw4 >> j) & 1u) ? -1.0 : 1.0;
+                                        const double v4 = 8.0 * c1 + 6.0 * c2 + 4.0 * c3 + 3.0 * c4;
+                                        dot_r1 += static_cast<double>(rb[j]) * c1;
+                                        dot_m1 += static_cast<double>(mb[j]) * c1;
+                                        dot_r4 += static_cast<double>(rb[j]) * v4;
+                                        dot_m4 += static_cast<double>(mb[j]) * v4;
+                                    }
+                                }
+                                pack_g24_into_stripe64(m1_buf, slot, n_blk24_pad_, cl.blocks);
+                                const double o4_norm = std::sqrt(static_cast<double>(norm4_sq));
+                                const double c4a = (dot_r4 > 1e-12 && o4_norm > 0.0)
+                                                       ? std::clamp(dot_r4 / (r_norm * o4_norm), 1e-6, 1.0)
+                                                       : 1e-6;
+                                const double sc4 = (dot_r4 > 1e-12) ? (r_nsq / dot_r4) : 0.0;
+                                const double tan4 = compute_tan_from_alignment(c4a);
+                                if (spec_.gl_preset == GolayLeechPreset::FourGolay_200b) {
+                                    pack_g24_into_stripe64(m2_buf, slot, n_blk24_pad_, cl.blocks_m2);
+                                    pack_g24_into_stripe64(m3_buf, slot, n_blk24_pad_, cl.blocks_m3);
+                                    pack_g24_into_stripe64(m4_buf, slot, n_blk24_pad_, cl.blocks_m4);
+                                    cl.s_scale[slot] = static_cast<float>(sc4);
+                                    cl.c_est_raw[slot] = static_cast<float>(sc4 * dot_m4);
+                                    cl.net_bias[slot] = static_cast<float>(x_dot_c - sc4 * dot_m4);
+                                    cl.tan_theta[slot] = static_cast<float>(tan4);
+                                    cl.res_tan_pad[slot] = static_cast<float>(r_norm * tan4 * 1.00001);
+                                    t_align[tid] += c4a;
+                                    t_tan[tid] += tan4;
+                                    t_cnt[tid] += 1;
+                                } else {
+                                    const std::size_t row_b = (n_blk24_pad_ / 2u) * 3u;
+                                    std::uint8_t* dst = cl.row_m2.data() + slot * 3u * row_b;
+                                    pack_g24_row(m2_buf, n_blk24_pad_, std::span<std::uint8_t>(dst, row_b));
+                                    pack_g24_row(m3_buf, n_blk24_pad_, std::span<std::uint8_t>(dst + row_b, row_b));
+                                    pack_g24_row(m4_buf, n_blk24_pad_, std::span<std::uint8_t>(dst + 2u * row_b, row_b));
+                                    const double o1_norm = std::sqrt(static_cast<double>(24u * n_blk24_));
+                                    const double c1 = (dot_r1 > 1e-12) ? std::clamp(dot_r1 / (r_norm * o1_norm), 1e-6, 1.0) : 1e-6;
+                                    const double sc1 = (dot_r1 > 1e-12) ? (r_nsq / dot_r1) : 0.0;
+                                    const double tan1 = compute_tan_from_alignment(c1);
+                                    cl.s_scale[slot] = static_cast<float>(sc1);
+                                    cl.c_est_raw[slot] = static_cast<float>(sc1 * dot_m1);
+                                    cl.net_bias[slot] = static_cast<float>(x_dot_c - sc1 * dot_m1);
+                                    cl.tan_theta[slot] = static_cast<float>(tan1);
+                                    cl.res_tan_pad[slot] = static_cast<float>(r_norm * tan1 * 1.00001);
+                                    cl.s2_scale[slot] = static_cast<float>(sc4);
+                                    cl.c2_est_raw[slot] = static_cast<float>(sc4 * dot_m4);
+                                    cl.tan2_theta[slot] = static_cast<float>(tan4);
+                                    t_align[tid] += c1;
+                                    t_align2[tid] += c4a;
+                                    t_tan[tid] += tan4;
+                                    t_cnt[tid] += 1;
+                                }
                             }
                         }
                     }
@@ -756,15 +998,15 @@ public:
         const std::size_t eff_nprobe = std::min(nprobe, n_clusters_);
         const bool is_prog =
             (spec_.family == MethodFamily::GolayLeech &&
-             spec_.gl_preset == GolayLeechPreset::ProgressiveTwoGolay);
+             is_progressive_golay_preset(spec_.gl_preset));
         // For 2-stage Progressive, use Bonferroni delta/2 per stage so total union-bound error <= delta!
         const double u_delta = compute_spherical_quantile_u(d_rot_, is_prog ? (0.5 * delta) : delta);
         const double u_delta2 = is_prog ? compute_spherical_quantile_u(d_rot_, 0.5 * delta) : u_delta;
 
         std::vector<double> q_rot64(d_rot_);
         std::vector<float> q_rot32(d_eff_, 0.0f);
-        std::vector<std::uint8_t> lut6(spec_.family == MethodFamily::RaBitQ1b ? num_groups_ * 16u : 0u);
-        std::vector<std::int8_t> lut_ss(spec_.family == MethodFamily::SphereScan ? num_groups_ * 128u : 0u);
+        std::vector<std::uint8_t> lut6((spec_.family == MethodFamily::RaBitQ1b || spec_.family == MethodFamily::ExRaBitQ2b) ? num_groups_ * 16u : 0u);
+        std::vector<std::int8_t> lut_ss((spec_.family == MethodFamily::SphereScan || spec_.family == MethodFamily::E8QFS) ? num_groups_ * 128u : 0u);
         std::vector<std::uint8_t> sex_lut(spec_.family == MethodFamily::GolayLeech ? n_blk24_pad_ * 4u * 64u : 0u);
         std::vector<std::uint8_t> spk_lut(
             (spec_.family == MethodFamily::GolayLeech &&
@@ -793,6 +1035,9 @@ public:
         std::uint64_t lb_checks = 0;
 
         const std::size_t row_m2_bytes = (n_blk24_pad_ / 2u) * 3u;
+        const std::size_t prog_extra_layers =
+            is_prog ? (golay_num_layers(spec_.gl_preset) - 1u) : 1u;
+        const std::size_t prog_row_stride = prog_extra_layers * row_m2_bytes;
         const std::size_t primary_bpv = (spec_.family == MethodFamily::GolayLeech)
                                             ? golay_primary_bytes_per_vec(n_blk24_pad_, spec_.gl_preset)
                                             : 0u;
@@ -833,13 +1078,14 @@ public:
             float lo_s2_f = 0.0f;
             std::uint8_t ss_max_q = 63;
 
-            if (spec_.family == MethodFamily::RaBitQ1b) {
+            if (spec_.family == MethodFamily::RaBitQ1b || spec_.family == MethodFamily::ExRaBitQ2b) {
                 rot_.rotate_f64(std::span<const float>(q_raw, dim_), q_rot64);
                 const auto m6 = build_lut6(q_rot64, lut6);
+                const float wm = (spec_.family == MethodFamily::ExRaBitQ2b) ? 3.0f : 1.0f;
                 delta_f = m6.delta;
-                lo_total_f = m6.lo_total;
-                eta_lut_max_f = m6.eta_lut_max;
-            } else if (spec_.family == MethodFamily::SphereScan) {
+                lo_total_f = wm * m6.lo_total;
+                eta_lut_max_f = wm * m6.eta_lut_max;
+            } else if (spec_.family == MethodFamily::SphereScan || spec_.family == MethodFamily::E8QFS) {
                 std::fill(q_rot32.begin(), q_rot32.end(), 0.0f);
                 rot_.rotate_f32(std::span<const float>(q_raw, dim_), std::span<float>(q_rot32.data(), d_rot_));
                 const auto mss = build_spherescan_lut(std::span<const float>(q_rot32), cb_view_, lut_ss, spec_.ss_prec);
@@ -860,15 +1106,12 @@ public:
                     const auto mg = build_golay_sextet_lut(
                         std::span<const float>(q_rot32.data(), d_rot_), n_blk24_pad_, sex_lut, 255u);
                     delta_f = mg.delta;
-                    if (spec_.gl_preset == GolayLeechPreset::TwoGolay_100b) {
-                        lo_total_f = 5.0f * mg.lo_total;
-                        eta_lut_max_f = 5.0f * mg.eta_lut_max;
-                    } else {
-                        lo_total_f = mg.lo_total;
-                        eta_lut_max_f = mg.eta_lut_max;
-                        lo_s2_f = 5.0f * mg.lo_total;
-                        eta_lut_s2_f = 5.0f * mg.eta_lut_max;
-                    }
+                    const float w_pri = static_cast<float>(golay_primary_weight_sum(spec_.gl_preset));
+                    const float w_s2 = static_cast<float>(golay_stage2_weight_sum(spec_.gl_preset));
+                    lo_total_f = w_pri * mg.lo_total;
+                    eta_lut_max_f = w_pri * mg.eta_lut_max;
+                    lo_s2_f = w_s2 * mg.lo_total;
+                    eta_lut_s2_f = w_s2 * mg.eta_lut_max;
                 }
             }
             const auto tl1 = std::chrono::steady_clock::now();
@@ -947,11 +1190,21 @@ public:
                                     (static_cast<double>(cl.s_scale[idx]) * eta_lut_max_d) / denom_d);
                                 double ip_ub = denom_d * rho_ub1 + b_d;
                                 if (is_prog) {
-                                    const std::int32_t a2 = score_g24_row_raw(
-                                        cl.row_m2.data() + idx * row_m2_bytes,
-                                        sex_lut.data(), n_blk24_pad_);
+                                    const std::uint8_t* ptr = cl.row_m2.data() + idx * prog_row_stride;
+                                    std::int32_t raw_s2 = 0;
+                                    if (spec_.gl_preset == GolayLeechPreset::ProgressiveTwoGolay) {
+                                        const std::int32_t a2 = score_g24_row_raw(ptr, sex_lut.data(), n_blk24_pad_);
+                                        raw_s2 = 3 * tmp16[b] + 2 * a2;
+                                    } else if (spec_.gl_preset == GolayLeechPreset::ProgressiveThreeGolay) {
+                                        raw_s2 = 4 * tmp16[b] + score_g24_row2_weighted_raw(
+                                            ptr, ptr + row_m2_bytes, 3, 2, sex_lut.data(), n_blk24_pad_);
+                                    } else {
+                                        raw_s2 = 8 * tmp16[b] + score_g24_row3_weighted_raw(
+                                            ptr, ptr + row_m2_bytes, ptr + 2u * row_m2_bytes,
+                                            6, 4, 3, sex_lut.data(), n_blk24_pad_);
+                                    }
                                     const double inner12 =
-                                        delta_d * static_cast<double>(3 * tmp16[b] + 2 * a2) + lo_s2_d;
+                                        delta_d * static_cast<double>(raw_s2) + lo_s2_d;
                                     const double est_res2 =
                                         static_cast<double>(cl.s2_scale[idx]) * inner12 -
                                         alpha * static_cast<double>(cl.c2_est_raw[idx]);
@@ -1086,13 +1339,9 @@ public:
                                                  0.0, static_cast<double>(cl.x_norm_sq[idx]) + q_norm_sq - 2.0 * b_d));
                             }
                             if (lb_w < dist_k) {
-                                _mm_prefetch(
-                                    reinterpret_cast<const char*>(cl.row_m2.data() + idx * row_m2_bytes),
-                                    _MM_HINT_T0);
-                                if (row_m2_bytes > 64u) {
-                                    _mm_prefetch(
-                                        reinterpret_cast<const char*>(cl.row_m2.data() + idx * row_m2_bytes + 64u),
-                                        _MM_HINT_T0);
+                                const char* rptr = reinterpret_cast<const char*>(cl.row_m2.data() + idx * prog_row_stride);
+                                for (std::size_t pf = 0; pf < prog_row_stride; pf += 64u) {
+                                    _mm_prefetch(rptr + pf, _MM_HINT_T0);
                                 }
                                 s1_idx[n_s1] = idx;
                                 s1_raw[n_s1] = tmp16[bit];
@@ -1111,11 +1360,21 @@ public:
                             float lb_w2 = 0.0f;
                             if (denom_d > 1e-12) {
                                 ++total_stage2;
-                                const std::int32_t a2 = score_g24_row_raw(
-                                    cl.row_m2.data() + idx * row_m2_bytes,
-                                    sex_lut.data(), n_blk24_pad_);
+                                const std::uint8_t* ptr = cl.row_m2.data() + idx * prog_row_stride;
+                                std::int32_t raw_s2 = 0;
+                                if (spec_.gl_preset == GolayLeechPreset::ProgressiveTwoGolay) {
+                                    const std::int32_t a2 = score_g24_row_raw(ptr, sex_lut.data(), n_blk24_pad_);
+                                    raw_s2 = 3 * s1_raw[si] + 2 * a2;
+                                } else if (spec_.gl_preset == GolayLeechPreset::ProgressiveThreeGolay) {
+                                    raw_s2 = 4 * s1_raw[si] + score_g24_row2_weighted_raw(
+                                        ptr, ptr + row_m2_bytes, 3, 2, sex_lut.data(), n_blk24_pad_);
+                                } else {
+                                    raw_s2 = 8 * s1_raw[si] + score_g24_row3_weighted_raw(
+                                        ptr, ptr + row_m2_bytes, ptr + 2u * row_m2_bytes,
+                                        6, 4, 3, sex_lut.data(), n_blk24_pad_);
+                                }
                                 const double inner12 =
-                                    delta_d * static_cast<double>(3 * s1_raw[si] + 2 * a2) + lo_s2_d;
+                                    delta_d * static_cast<double>(raw_s2) + lo_s2_d;
                                 const double est_res2 =
                                     static_cast<double>(cl.s2_scale[idx]) * inner12 -
                                     alpha * static_cast<double>(cl.c2_est_raw[idx]);
@@ -1164,7 +1423,27 @@ public:
                         process_chunk16(_mm512_cvtepu16_epi32(acc_lo), vb + 0u);
                         process_chunk16(_mm512_cvtepu16_epi32(acc_hi), vb + 16u);
                     }
-                } else if (spec_.family == MethodFamily::SphereScan) {
+                } else if (spec_.family == MethodFamily::ExRaBitQ2b) {
+                    const std::size_t blk_bytes = num_groups_ * 16u;
+                    for (std::size_t blk = 0; blk < n_blks; ++blk) {
+                        const std::uint8_t* p_hi = cl.blocks.data() + blk * blk_bytes;
+                        const std::uint8_t* p_lo = cl.blocks_m2.data() + blk * blk_bytes;
+                        if (blk + 1u < n_blks) {
+                            _mm_prefetch(reinterpret_cast<const char*>(p_hi + blk_bytes), _MM_HINT_T0);
+                            _mm_prefetch(reinterpret_cast<const char*>(p_lo + blk_bytes), _MM_HINT_T0);
+                        }
+                        __m256i h_lo, h_hi, l_lo, l_hi;
+                        detail::score_block32_lut6_raw_avx512(p_hi, lut6.data(), num_groups_, h_lo, h_hi);
+                        detail::score_block32_lut6_raw_avx512(p_lo, lut6.data(), num_groups_, l_lo, l_hi);
+                        const std::size_t vb = blk * kBlockSize;
+                        process_chunk16(
+                            _mm512_add_epi32(_mm512_slli_epi32(_mm512_cvtepu16_epi32(h_lo), 1), _mm512_cvtepu16_epi32(l_lo)),
+                            vb + 0u);
+                        process_chunk16(
+                            _mm512_add_epi32(_mm512_slli_epi32(_mm512_cvtepu16_epi32(h_hi), 1), _mm512_cvtepu16_epi32(l_hi)),
+                            vb + 16u);
+                    }
+                } else if (spec_.family == MethodFamily::SphereScan || spec_.family == MethodFamily::E8QFS) {
                     const std::size_t blk_bytes = num_groups_ * kSphereScanBlockSize;
                     for (std::size_t blk = 0; blk < n_blks; ++blk) {
                         const std::uint8_t* b_ptr = cl.blocks.data() + blk * blk_bytes;
@@ -1188,16 +1467,29 @@ public:
                         if (spec_.gl_preset == GolayLeechPreset::GolayG8_033b) {
                             detail::score_g8_block64_raw_zmm_avx512(p1, sex_lut.data(), n_blk24_pad_, s0, s1, s2, s3);
                         } else if (spec_.gl_preset == GolayLeechPreset::GolayG24_050b ||
-                                   spec_.gl_preset == GolayLeechPreset::ProgressiveTwoGolay) {
+                                   is_progressive_golay_preset(spec_.gl_preset)) {
                             detail::score_g24_block64_raw_zmm_avx512(p1, sex_lut.data(), n_blk24_pad_, s0, s1, s2, s3);
                         } else if (spec_.gl_preset == GolayLeechPreset::LeechShape3_075b) {
                             detail::score_leech_shape3_block64_raw_zmm_avx512(
                                 p1, sex_lut.data(), spk_lut.data(), n_blk24_pad_, s0, s1, s2, s3);
-                        } else {
+                        } else if (spec_.gl_preset == GolayLeechPreset::TwoGolay_100b) {
                             const std::uint8_t* p2 = cl.blocks_m2.data() + blk * m2_blk_bytes;
                             if (blk + 1u < n_blks) _mm_prefetch(reinterpret_cast<const char*>(p2 + m2_blk_bytes), _MM_HINT_T0);
                             detail::score_2xgolay_block64_raw_zmm_avx512(
                                 p1, p2, sex_lut.data(), n_blk24_pad_, s0, s1, s2, s3);
+                        } else if (spec_.gl_preset == GolayLeechPreset::ThreeGolay_150b) {
+                            const std::size_t off = blk * m2_blk_bytes;
+                            const std::uint8_t* p2 = cl.blocks_m2.data() + off;
+                            const std::uint8_t* p3 = cl.blocks_m3.data() + off;
+                            detail::score_3xgolay_block64_raw_zmm_avx512(
+                                p1, p2, p3, sex_lut.data(), n_blk24_pad_, s0, s1, s2, s3);
+                        } else {
+                            const std::size_t off = blk * m2_blk_bytes;
+                            const std::uint8_t* p2 = cl.blocks_m2.data() + off;
+                            const std::uint8_t* p3 = cl.blocks_m3.data() + off;
+                            const std::uint8_t* p4 = cl.blocks_m4.data() + off;
+                            detail::score_4xgolay_block64_raw_zmm_avx512(
+                                p1, p2, p3, p4, sex_lut.data(), n_blk24_pad_, s0, s1, s2, s3);
                         }
                         const std::size_t vb = blk * kGolayBlockSize;
                         process_chunk16(s0, vb + 0u);
@@ -1281,6 +1573,7 @@ private:
     std::size_t n_pts_ = 0;
     bool is_cosine_ = true;
     Rotator rot_;
+    std::vector<float> e8q_storage_;
     SphereScanCodebookView cb_view_{};
 
     const float* raw_base_ = nullptr;
@@ -1333,6 +1626,8 @@ int main(int argc, char** argv) {
     //   bench_golay_leech.exe <data_dir> <N> <D> <n_clusters> <N_q> <gt_k> <is_cosine:1|0> <out_json>
     //                         [--rounds R] [--wait-quiescent S] [--max-bg-load P] [--verify-lb-pairs M]
     HarnessConfig hcfg{};
+    bool v31_suite = false;
+    double delta_opt = 1e-3;
     std::vector<std::string> pos;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -1340,6 +1635,8 @@ int main(int argc, char** argv) {
         else if (arg == "--wait-quiescent" && i + 1 < argc) hcfg.wait_quiescent_s = std::stod(argv[++i]);
         else if (arg == "--max-bg-load" && i + 1 < argc) hcfg.max_bg_load_pct = std::stod(argv[++i]);
         else if (arg == "--verify-lb-pairs" && i + 1 < argc) hcfg.verify_lb_pairs = std::stoull(argv[++i]);
+        else if (arg == "--delta" && i + 1 < argc) delta_opt = std::stod(argv[++i]);
+        else if (arg == "--v31-suite") v31_suite = true;
         else if (arg == "--no-interleaved") hcfg.interleaved = false;
         else pos.push_back(arg);
     }
@@ -1377,23 +1674,39 @@ int main(int argc, char** argv) {
     const auto queries = read_bin<float>(data_dir + "\\query.f32", N_q * D);
     const auto gt = read_bin<std::uint32_t>(data_dir + "\\gt.u32", N_q * gt_k);
 
-    std::vector<MethodSpec> specs = {
-        {"Cone-RaBitQ-1b", MethodFamily::RaBitQ1b, {}, SphereScanLutPrecision::Signed7Bit, {}, false},
-        {"SphereScan-8D-Lloyd-1.0b", MethodFamily::SphereScan, SphereScanPreset::D8_Lloyd, SphereScanLutPrecision::Signed7Bit, {}, false},
-        {"SphereScan-12D-Lloyd-0.67b", MethodFamily::SphereScan, SphereScanPreset::D12_Lloyd, SphereScanLutPrecision::Signed7Bit, {}, false},
-        {"SphereScan-16D-NR16-0.50b", MethodFamily::SphereScan, SphereScanPreset::D16_NR16, SphereScanLutPrecision::Signed7Bit, {}, false},
-        {"SphereScan-24D-Lloyd-0.33b", MethodFamily::SphereScan, SphereScanPreset::D24_Lloyd, SphereScanLutPrecision::Signed7Bit, {}, false},
-        {"GFNI-Golay-[24,8,8]-0.33b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::GolayG8_033b, false},
-        {"GFNI-Golay-G24-0.50b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::GolayG24_050b, false},
-        {"GFNI-Leech-Shape3-0.75b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::LeechShape3_075b, false},
-        {"GFNI-2xGolay-1.00b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::TwoGolay_100b, false},
-        {"Progressive-GFNI-2xGolay", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::ProgressiveTwoGolay, false},
-    };
+    std::vector<MethodSpec> specs;
+    if (v31_suite) {
+        specs = {
+            {"Cone-RaBitQ-1b", MethodFamily::RaBitQ1b, {}, SphereScanLutPrecision::Signed7Bit, {}, false},
+            {"ExRaBitQ-2.0b", MethodFamily::ExRaBitQ2b, {}, SphereScanLutPrecision::Signed7Bit, {}, false},
+            {"E8Q-FS-1.0b", MethodFamily::E8QFS, {}, SphereScanLutPrecision::Signed7Bit, {}, false},
+            {"GFNI-Leech-Shape3-0.75b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::LeechShape3_075b, false},
+            {"GFNI-2xGolay-1.00b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::TwoGolay_100b, false},
+            {"Progressive-GFNI-2xGolay", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::ProgressiveTwoGolay, false},
+            {"GFNI-3xGolay-1.50b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::ThreeGolay_150b, false},
+            {"GFNI-4xGolay-2.00b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::FourGolay_200b, false},
+            {"Progressive-GFNI-3xGolay", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::ProgressiveThreeGolay, false},
+            {"Progressive-GFNI-4xGolay", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::ProgressiveFourGolay, false},
+        };
+    } else {
+        specs = {
+            {"Cone-RaBitQ-1b", MethodFamily::RaBitQ1b, {}, SphereScanLutPrecision::Signed7Bit, {}, false},
+            {"SphereScan-8D-Lloyd-1.0b", MethodFamily::SphereScan, SphereScanPreset::D8_Lloyd, SphereScanLutPrecision::Signed7Bit, {}, false},
+            {"SphereScan-12D-Lloyd-0.67b", MethodFamily::SphereScan, SphereScanPreset::D12_Lloyd, SphereScanLutPrecision::Signed7Bit, {}, false},
+            {"SphereScan-16D-NR16-0.50b", MethodFamily::SphereScan, SphereScanPreset::D16_NR16, SphereScanLutPrecision::Signed7Bit, {}, false},
+            {"SphereScan-24D-Lloyd-0.33b", MethodFamily::SphereScan, SphereScanPreset::D24_Lloyd, SphereScanLutPrecision::Signed7Bit, {}, false},
+            {"GFNI-Golay-[24,8,8]-0.33b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::GolayG8_033b, false},
+            {"GFNI-Golay-G24-0.50b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::GolayG24_050b, false},
+            {"GFNI-Leech-Shape3-0.75b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::LeechShape3_075b, false},
+            {"GFNI-2xGolay-1.00b", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::TwoGolay_100b, false},
+            {"Progressive-GFNI-2xGolay", MethodFamily::GolayLeech, {}, {}, GolayLeechPreset::ProgressiveTwoGolay, false},
+        };
+    }
 
     const std::vector<std::size_t> nprobes = (n_clusters <= 512u)
                                                  ? std::vector<std::size_t>{16u, 32u, 64u}
                                                  : std::vector<std::size_t>{32u, 64u, 128u};
-    const double delta = 1e-3;
+    const double delta = delta_opt;
 
     // Build all indices upfront (8 threads each) for fair symmetric interleaved timing!
     std::vector<std::unique_ptr<UnifiedV3IvfIndex>> indices;

@@ -305,6 +305,198 @@ def benchmark_cone_rabitq_on_faiss_clusters(
     return results
 
 
+def benchmark_golay_multilayer_on_faiss_clusters(
+    data: np.ndarray,
+    queries: np.ndarray,
+    centroids: np.ndarray,
+    assign: np.ndarray,
+    gt: np.ndarray,
+    *,
+    metric: str,
+    k: int,
+    nprobes: list[int],
+    delta: float = 1e-3,
+) -> list[dict[str, Any]]:
+    """Evaluate GFNI-3xGolay (1.5b), GFNI-4xGolay (2.0b), and Progressive 0.5b->2.0b on identical Faiss clusters."""
+    import cone_rabitq
+    from cone_rabitq import cone_axis, spherical_wilson
+
+    _, dim = data.shape
+    nlist = centroids.shape[0]
+    is_ip = metric in {"ip", "cosine"}
+    rot = cone_rabitq.Rotator(dim, cone_rabitq.RotatorKind.KroneckerHadamard, cone_rabitq.DEFAULT_ROT_SEED)
+
+    if is_ip:
+        coarse_scores = queries @ centroids.T
+        probe_orders = np.argsort(-coarse_scores, axis=1)
+    else:
+        c_sq = np.sum(centroids.astype(np.float64) ** 2, axis=1)
+        q_sq_all = np.sum(queries.astype(np.float64) ** 2, axis=1)
+        coarse_d2 = q_sq_all[:, None] + c_sq[None, :] - 2.0 * (queries @ centroids.T)
+        probe_orders = np.argsort(coarse_d2, axis=1)
+
+    nq_eval = len(queries)
+    results: list[dict[str, Any]] = []
+    presets = [
+        ("gfni_3xgolay_1.5b", cone_rabitq.GolayLeechPreset.ThreeGolay_150b),
+        ("gfni_4xgolay_2.0b", cone_rabitq.GolayLeechPreset.FourGolay_200b),
+        ("progressive_4xgolay_0.5_to_2.0b", cone_rabitq.GolayLeechPreset.ProgressiveFourGolay),
+    ]
+    for mode_name, preset in presets:
+        is_prog = preset == cone_rabitq.GolayLeechPreset.ProgressiveFourGolay
+        w_pri = float(cone_rabitq.golay_primary_weight_sum(preset))
+        w_s2 = float(cone_rabitq.golay_stage2_weight_sum(preset))
+        u_del = spherical_wilson.compute_spherical_quantile_u(
+            rot.padded_dims, (0.5 * delta) if is_prog else delta
+        )
+        clusters: list[dict[str, Any]] = []
+        for c in range(nlist):
+            ids = np.flatnonzero(assign == c).astype(np.uint32)
+            if ids.size == 0:
+                clusters.append({"ids": ids, "enc": None, "raw": None, "mu": centroids[c]})
+                continue
+            raw_c = np.ascontiguousarray(data[ids], dtype=np.float32)
+            mu_c = np.ascontiguousarray(centroids[c], dtype=np.float32)
+            enc_c = cone_rabitq.encode_golay_leech_batch(raw_c, mu_c, rot, preset, False)
+            clusters.append({"ids": ids, "enc": enc_c, "raw": raw_c, "mu": mu_c})
+
+        for nprobe in nprobes:
+            total_reranks = 0
+            total_stage2 = 0
+            pred_all = np.empty((nq_eval, k), dtype=np.uint32)
+            t0 = time.perf_counter()
+            for qi in range(nq_eval):
+                q = queries[qi]
+                q_norm_sq = float(np.dot(q.astype(np.float64), q.astype(np.float64)))
+                q_rot = rot.rotate(q)
+                best_scores: list[tuple[float, int]] = []
+                tau_k = float("inf")
+                lut_cache: dict[int, dict[str, Any]] = {}
+
+                for cid in probe_orders[qi, :nprobe]:
+                    cl = clusters[int(cid)]
+                    enc = cl["enc"]
+                    if enc is None:
+                        continue
+                    cnt = int(enc["num_vectors"])
+                    n_blk_pad = int(enc["n_blk24_pad"])
+                    if n_blk_pad not in lut_cache:
+                        lut_cache[n_blk_pad] = cone_rabitq.build_golay_sextet_lut(q_rot, n_blk_pad, 255)
+                    lut_d = lut_cache[n_blk_pad]
+                    proj = cone_axis.compute_alpha_star_projection(q, cl["mu"])
+                    alpha = float(proj["alpha_star"])
+                    q_bias = float(proj["query_bias"])
+                    q_perp = float(proj["q_perp_norm"])
+
+                    m3_arg = enc["codes_stripe_m3"] if enc["codes_stripe_m3"].size > 0 else None
+                    m4_arg = enc["codes_stripe_m4"] if enc["codes_stripe_m4"].size > 0 else None
+                    est_res, raw_a1 = cone_rabitq.score_golay_leech_blocks(
+                        preset, cnt, n_blk_pad,
+                        enc["codes_stripe"], enc["codes_stripe_m2"], lut_d["lut"], np.empty(0, np.uint8),
+                        enc["scales"], enc["c_est_raw"], float(lut_d["delta"]), float(lut_d["lo_total"]),
+                        -alpha, 0.0, m3_arg, m4_arg,
+                    )
+
+                    res_norms = enc["res_norm"][:cnt].astype(np.float64)
+                    biases = enc["bias_x_mu"][:cnt].astype(np.float64)
+                    tans = enc["tan_theta"][:cnt].astype(np.float64)
+                    scales = enc["scales"][:cnt].astype(np.float64)
+                    x_sqs = enc["x_norm_sq"][:cnt].astype(np.float64)
+
+                    denoms = res_norms * q_perp
+                    valid = denoms > 1e-12
+                    safe_den = np.where(valid, denoms, 1.0)
+                    eta_rho = (scales * (w_pri * float(lut_d["eta_lut_max"]))) / safe_den
+                    rho_hats = np.where(valid, est_res.astype(np.float64) / safe_den, 0.0)
+                    rho_eff = rho_hats + eta_rho
+                    ws = tans * u_del
+                    one_plus_w2 = 1.0 + ws * ws
+                    disc = np.maximum(0.0, one_plus_w2 - rho_eff * rho_eff)
+                    raw_ub = (rho_eff + ws * np.sqrt(disc)) / one_plus_w2
+                    rho_ubs = np.where(
+                        rho_eff >= 1.0, 1.0,
+                        np.where(one_plus_w2 - rho_eff * rho_eff <= 0.0, np.where(rho_eff > 0.0, 1.0, -1.0 / np.sqrt(one_plus_w2)), np.clip(raw_ub, -1.0, 1.0)),
+                    )
+                    bias_terms = alpha * biases + q_bias
+                    ip_ubs = np.where(valid, denoms * rho_ubs + bias_terms, bias_terms)
+                    lbs = (1.0 - ip_ubs) if is_ip else np.maximum(0.0, x_sqs + q_norm_sq - 2.0 * ip_ubs)
+
+                    cand_slots = np.flatnonzero(lbs < tau_k)
+                    if cand_slots.size == 0:
+                        continue
+
+                    if is_prog:
+                        total_stage2 += int(cand_slots.size)
+                        s2_res = cone_rabitq.score_progressive_golay_stage2(
+                            preset, cand_slots.astype(np.int32), raw_a1[cand_slots].astype(np.int32),
+                            enc["codes_row_m2"], lut_d["lut"], enc["scales_s2"], enc["c_est_raw_s2"],
+                            n_blk_pad, float(lut_d["delta"]), float(lut_d["lo_total"]), alpha,
+                        )
+                        den_c = denoms[cand_slots]
+                        val_c = den_c > 1e-12
+                        sden_c = np.where(val_c, den_c, 1.0)
+                        eta_c = (enc["scales_s2"][cand_slots].astype(np.float64) * (w_s2 * float(lut_d["eta_lut_max"]))) / sden_c
+                        rh_c = np.where(val_c, s2_res.astype(np.float64) / sden_c, 0.0) + eta_c
+                        ws_c = enc["tan_theta_s2"][cand_slots].astype(np.float64) * u_del
+                        opw2 = 1.0 + ws_c * ws_c
+                        dc = np.maximum(0.0, opw2 - rh_c * rh_c)
+                        rub_c = np.where(rh_c >= 1.0, 1.0, np.clip((rh_c + ws_c * np.sqrt(dc)) / opw2, -1.0, 1.0))
+                        ip_c = np.where(val_c, den_c * rub_c + bias_terms[cand_slots], bias_terms[cand_slots])
+                        lbs_c = (1.0 - ip_c) if is_ip else np.maximum(0.0, x_sqs[cand_slots] + q_norm_sq - 2.0 * ip_c)
+                        keep = lbs_c < tau_k
+                        cand_slots = cand_slots[keep]
+                        lbs_sel = lbs_c[keep]
+                    else:
+                        lbs_sel = lbs[cand_slots]
+
+                    if cand_slots.size == 0:
+                        continue
+                    order = np.argsort(lbs_sel)
+                    raw_c = cl["raw"]
+                    ids_c = cl["ids"]
+                    for pos in order:
+                        if float(lbs_sel[pos]) >= tau_k:
+                            break
+                        slot = int(cand_slots[pos])
+                        total_reranks += 1
+                        xv = raw_c[slot]
+                        if is_ip:
+                            exact_d = 1.0 - float(np.dot(xv, q))
+                        else:
+                            diff = xv - q
+                            exact_d = float(np.dot(diff, diff))
+                        if len(best_scores) < k:
+                            best_scores.append((exact_d, int(ids_c[slot])))
+                            if len(best_scores) == k:
+                                best_scores.sort(key=lambda t: t[0])
+                                tau_k = best_scores[-1][0]
+                        elif exact_d < tau_k:
+                            best_scores[-1] = (exact_d, int(ids_c[slot]))
+                            best_scores.sort(key=lambda t: t[0])
+                            tau_k = best_scores[-1][0]
+
+                best_scores.sort(key=lambda t: t[0])
+                for r_i in range(k):
+                    pred_all[qi, r_i] = best_scores[r_i][1] if r_i < len(best_scores) else 0
+
+            elapsed = time.perf_counter() - t0
+            results.append(
+                {
+                    "host": "cone_rabitq_v31_golay_on_faiss_ivf",
+                    "mode": mode_name,
+                    "nprobe": nprobe,
+                    "delta": delta,
+                    "n_queries_eval": nq_eval,
+                    "mean_stage2_checks": total_stage2 / float(nq_eval),
+                    "mean_reranks": total_reranks / float(nq_eval),
+                    "recall_at_k": _compute_recall(pred_all, gt[:nq_eval], k),
+                    "qps": nq_eval / max(elapsed, 1e-9),
+                    "mean_ms": (elapsed * 1000.0) / nq_eval,
+                }
+            )
+    return results
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Faiss IndexIVFRaBitQ vs Cone-RaBitQ benchmark")
     parser.add_argument("--data", type=Path, required=True)
@@ -322,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--nprobes", default="16,32")
     parser.add_argument("--k-factors", default="2,4,8,16,32,64")
     parser.add_argument("--deltas", default="0.01,0.001,0.0001")
+    parser.add_argument("--include-golay-v31", action="store_true")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
@@ -343,6 +536,14 @@ def main(argv: list[str] | None = None) -> int:
         data, queries, centroids, faiss_assign, gt,
         metric=args.metric, k=args.k, nprobes=nprobes, deltas=deltas,
     )
+    golay_rows = (
+        benchmark_golay_multilayer_on_faiss_clusters(
+            data, queries, centroids, faiss_assign, gt,
+            metric=args.metric, k=args.k, nprobes=nprobes, delta=deltas[0],
+        )
+        if args.include_golay_v31
+        else []
+    )
 
     payload = {
         "dim": args.dim,
@@ -351,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
         "n_clusters": args.clusters,
         "metric": args.metric,
         "k": args.k,
-        "results": faiss_rows + cone_rows,
+        "results": faiss_rows + cone_rows + golay_rows,
     }
     text = json.dumps(payload, indent=2)
     if args.out is not None:

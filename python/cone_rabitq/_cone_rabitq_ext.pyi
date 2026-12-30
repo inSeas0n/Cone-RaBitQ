@@ -51,6 +51,10 @@ class GolayLeechPreset(Enum):
     LeechShape3_075b = 2
     TwoGolay_100b = 3
     ProgressiveTwoGolay = 4
+    ThreeGolay_150b = 5
+    FourGolay_200b = 6
+    ProgressiveThreeGolay = 7
+    ProgressiveFourGolay = 8
 
 def is_wht3_mix3_dim(dims: int) -> bool: ...
 def is_kronecker_hadamard_dim(dims: int) -> bool: ...
@@ -272,7 +276,11 @@ def score_spherescan_block32_raw_scalar(
 def golay_leech_preset_info(preset: GolayLeechPreset) -> dict[str, Any]: ...
 def golay_num_blocks24(dims: int) -> int: ...
 def golay_padded_blocks24(dims: int, preset: GolayLeechPreset) -> int: ...
+def golay_primary_weight_sum(preset: GolayLeechPreset) -> int: ...
+def golay_stage2_weight_sum(preset: GolayLeechPreset) -> int: ...
 def twogolay_block_norm_sq(m1: int, m2: int) -> int: ...
+def threegolay_block_norm_sq(m1: int, m2: int, m3: int) -> int: ...
+def fourgolay_block_norm_sq(m1: int, m2: int, m3: int, m4: int) -> int: ...
 def encode_golay_leech_batch(
     vectors: npt.NDArray[np.float32],
     mean_vec: npt.NDArray[np.float32],
@@ -303,6 +311,8 @@ def score_golay_leech_blocks(
     lo_total: float,
     bias_scale: float = ...,
     query_bias: float = ...,
+    codes_stripe_m3: npt.NDArray[np.uint8] | None = ...,
+    codes_stripe_m4: npt.NDArray[np.uint8] | None = ...,
 ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.int32]]: ...
 def score_golay_leech_blocks_scalar(
     preset: GolayLeechPreset,
@@ -318,11 +328,26 @@ def score_golay_leech_blocks_scalar(
     lo_total: float,
     bias_scale: float = ...,
     query_bias: float = ...,
+    codes_stripe_m3: npt.NDArray[np.uint8] | None = ...,
+    codes_stripe_m4: npt.NDArray[np.uint8] | None = ...,
 ) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.int32]]: ...
 def score_progressive_2xgolay_stage2(
     cand_indices: npt.NDArray[np.int32],
     cand_raw_a1: npt.NDArray[np.int32],
     codes_row_m2: npt.NDArray[np.uint8],
+    sex_lut: npt.NDArray[np.uint8],
+    scales_s2: npt.NDArray[np.float32],
+    c_est_raw_s2: npt.NDArray[np.float32],
+    n_blk24_pad: int,
+    delta: float,
+    lo_total: float,
+    alpha: float,
+) -> npt.NDArray[np.float32]: ...
+def score_progressive_golay_stage2(
+    preset: GolayLeechPreset,
+    cand_indices: npt.NDArray[np.int32],
+    cand_raw_a1: npt.NDArray[np.int32],
+    codes_row_extra: npt.NDArray[np.uint8],
     sex_lut: npt.NDArray[np.uint8],
     scales_s2: npt.NDArray[np.float32],
     c_est_raw_s2: npt.NDArray[np.float32],

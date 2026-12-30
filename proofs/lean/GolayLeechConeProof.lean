@@ -417,7 +417,289 @@ theorem progressive_union_bound_error_budget (fail1 fail2 d1 d2 delta : Int)
   omega
 
 -- ============================================================================
--- 6. Explicit Axiom Audit (Zero `sorryAx`, Zero `Lean.ofReduceBool`)
+-- 6. v3.1.0 Constructive Multi-Layer 3xGolay (1.5 bpd), 4xGolay (2.0 bpd),
+--    Overflow-Free u16/i32 Accumulation, Unbiased Rescaling & Progressive
+--    0.5b -> 1.5b/2.0b Certificates (Zero `Classical.choice`, Zero `sorryAx`)
+-- ============================================================================
+
+/-- Helper: Monotonicity of finite integer sums (`0 Classical.choice`). -/
+theorem sumInt_le_sumInt (n : Nat) (f g : Nat → Int) (h : ∀ i, i < n → f i ≤ g i) :
+    sumInt n f ≤ sumInt n g := by
+  induction n with
+  | zero => exact Int.le_refl 0
+  | succ m ih =>
+    simp only [sumInt]
+    exact Int.add_le_add (ih (fun i hi => h i (Nat.lt_succ_of_lt hi))) (h m (Nat.lt_succ_self m))
+
+/-- Helper: Constructive linear identity `(w * a_hat) - (w * a) = w * (a_hat - a)`. -/
+private theorem int_weighted_diff_eq (w a a_hat : Int) :
+    w * a_hat - w * a = w * (a_hat - a) :=
+  (Int.mul_sub w a_hat a).symm
+
+/-- Helper: Constructive single-layer scaled error sandwich (`0 Classical.choice`). -/
+private theorem int_scaled_err_sandwich (w a a_hat eta : Int)
+    (hw : 0 ≤ w) (hlo : -eta ≤ a_hat - a) (hhi : a_hat - a ≤ eta) :
+    -(w * eta) ≤ w * a_hat - w * a ∧ w * a_hat - w * a ≤ w * eta := by
+  constructor
+  · have h1 := Int.mul_le_mul_of_nonneg_left hlo hw
+    rw [Int.mul_neg, Int.mul_sub] at h1
+    exact h1
+  · have h2 := Int.mul_le_mul_of_nonneg_left hhi hw
+    rw [Int.mul_sub] at h2
+    exact h2
+
+/-- Helper: Constructive `(a + b) - (c + d) = (a - c) + (b - d)` (`0 Classical.choice`). -/
+private theorem int_add_sub_add (a b c d : Int) :
+    (a + b) - (c + d) = (a - c) + (b - d) := by
+  rw [Int.sub_eq_add_neg, Int.sub_eq_add_neg, Int.sub_eq_add_neg, Int.neg_add]
+  rw [Int.add_assoc a b (-c + -d), ← Int.add_assoc b (-c) (-d), Int.add_comm b (-c),
+      Int.add_assoc (-c) b (-d), ← Int.add_assoc a (-c) (b + -d)]
+
+/-- Helper: Constructive sum-of-differences distributivity for 3 terms (`0 Classical.choice`). -/
+private theorem int_sub3_eq (x1 x2 x3 y1 y2 y3 : Int) :
+    (x1 + x2 + x3) - (y1 + y2 + y3) = (x1 - y1) + (x2 - y2) + (x3 - y3) := by
+  rw [int_add_sub_add (x1 + x2) x3 (y1 + y2) y3, int_add_sub_add x1 x2 y1 y2]
+
+/-- Helper: Constructive sum-of-differences distributivity for 4 terms (`0 Classical.choice`). -/
+private theorem int_sub4_eq (x1 x2 x3 x4 y1 y2 y3 y4 : Int) :
+    (x1 + x2 + x3 + x4) - (y1 + y2 + y3 + y4) =
+    (x1 - y1) + (x2 - y2) + (x3 - y3) + (x4 - y4) := by
+  rw [int_add_sub_add (x1 + x2 + x3) x4 (y1 + y2 + y3) y4, int_sub3_eq x1 x2 x3 y1 y2 y3]
+
+/-- Theorem 5A.1: Every coordinate of `3xGolay` (`4*c1 + 3*c2 + 2*c3` with `c_k in {-1, +1}`)
+    is odd and strictly nonzero, with squared magnitude in `[1, 81]` (`0` axioms). -/
+theorem threegolay_odd_coord_nonzero (c1 c2 c3 : Int)
+    (hc1 : c1 = 1 ∨ c1 = -1) (hc2 : c2 = 1 ∨ c2 = -1) (hc3 : c3 = 1 ∨ c3 = -1) :
+    let v := 4 * c1 + 3 * c2 + 2 * c3
+    1 ≤ v * v ∧ v * v ≤ 81 ∧ v ≠ 0 := by
+  rcases hc1 with rfl | rfl <;> rcases hc2 with rfl | rfl <;> rcases hc3 with rfl | rfl <;> decide
+
+/-- Theorem 5A.2: Universal 24D block norm bounds for `GFNI-3xGolay` (`w = (4, 3, 2)`):
+    for any 3 bipolar codewords in `{-1, +1}^24`, `24 <= ||4*c1 + 3*c2 + 2*c3||^2 <= 1944`. -/
+theorem threegolay_norm_sq_bounds (c1 c2 c3 : Nat → Int)
+    (hc1 : ∀ i, i < 24 → c1 i = 1 ∨ c1 i = -1)
+    (hc2 : ∀ i, i < 24 → c2 i = 1 ∨ c2 i = -1)
+    (hc3 : ∀ i, i < 24 → c3 i = 1 ∨ c3 i = -1) :
+    24 ≤ sumInt 24 (fun i => (4 * c1 i + 3 * c2 i + 2 * c3 i) * (4 * c1 i + 3 * c2 i + 2 * c3 i)) ∧
+    sumInt 24 (fun i => (4 * c1 i + 3 * c2 i + 2 * c3 i) * (4 * c1 i + 3 * c2 i + 2 * c3 i)) ≤ 1944 := by
+  constructor
+  · have hlo : sumInt 24 (fun _ => (1 : Int)) ≤
+        sumInt 24 (fun i => (4 * c1 i + 3 * c2 i + 2 * c3 i) * (4 * c1 i + 3 * c2 i + 2 * c3 i)) :=
+      sumInt_le_sumInt 24 _ _ (fun i hi =>
+        (threegolay_odd_coord_nonzero (c1 i) (c2 i) (c3 i) (hc1 i hi) (hc2 i hi) (hc3 i hi)).1)
+    rw [sumInt_const 24 1] at hlo
+    exact hlo
+  · have hhi : sumInt 24 (fun i => (4 * c1 i + 3 * c2 i + 2 * c3 i) * (4 * c1 i + 3 * c2 i + 2 * c3 i)) ≤
+        sumInt 24 (fun _ => (81 : Int)) :=
+      sumInt_le_sumInt 24 _ _ (fun i hi =>
+        (threegolay_odd_coord_nonzero (c1 i) (c2 i) (c3 i) (hc1 i hi) (hc2 i hi) (hc3 i hi)).2.1)
+    rw [sumInt_const 24 81] at hhi
+    exact hhi
+
+/-- Theorem 5A.3: Exact closed-form block norm identity for `3xGolay`:
+    `(16+9+4)*24 + 24*(24 - 2*d12) + 16*(24 - 2*d13) + 12*(24 - 2*d23) = 1944 - 48*d12 - 32*d13 - 24*d23`. -/
+theorem threegolay_block_norm_sq_formula (d12 d13 d23 : Int) :
+    (16 + 9 + 4) * 24 + 24 * (24 - 2 * d12) + 16 * (24 - 2 * d13) + 12 * (24 - 2 * d23) =
+    1944 - 48 * d12 - 32 * d13 - 24 * d23 := by
+  rw [Int.mul_sub, Int.mul_sub, Int.mul_sub]
+  rw [← Int.mul_assoc, ← Int.mul_assoc, ← Int.mul_assoc]
+  have h1 : (24 : Int) * 2 = 48 := by decide
+  have h2 : (16 : Int) * 2 = 32 := by decide
+  have h3 : (12 : Int) * 2 = 24 := by decide
+  rw [h1, h2, h3]
+  have h12 : (16 + 9 + 4) * 24 + (24 * 24 - 48 * d12) = (1272 : Int) - 48 * d12 := by
+    rw [Int.sub_eq_add_neg, Int.sub_eq_add_neg, ← Int.add_assoc]
+    rfl
+  rw [h12]
+  have h13 : (1272 - 48 * d12) + (16 * 24 - 32 * d13) = (1656 : Int) - 48 * d12 - 32 * d13 := by
+    rw [Int.sub_eq_add_neg, Int.sub_eq_add_neg, Int.sub_eq_add_neg, Int.sub_eq_add_neg]
+    rw [Int.add_assoc 1272 (-(48 * d12)), ← Int.add_assoc (-(48 * d12)) (16 * 24),
+        Int.add_comm (-(48 * d12)) (16 * 24), Int.add_assoc (16 * 24), ← Int.add_assoc 1272 (16 * 24),
+        ← Int.add_assoc (1272 + 16 * 24)]
+    rfl
+  rw [h13]
+  rw [Int.sub_eq_add_neg, Int.sub_eq_add_neg, Int.sub_eq_add_neg, Int.sub_eq_add_neg,
+      Int.sub_eq_add_neg, Int.sub_eq_add_neg]
+  rw [Int.add_assoc (1656 + -(48 * d12)) (-(32 * d13)), ← Int.add_assoc (-(32 * d13)) (12 * 24),
+      Int.add_comm (-(32 * d13)) (12 * 24), Int.add_assoc (12 * 24),
+      ← Int.add_assoc (1656 + -(48 * d12)) (12 * 24), Int.add_assoc 1656 (-(48 * d12)) (12 * 24),
+      Int.add_comm (-(48 * d12)) (12 * 24), ← Int.add_assoc 1656 (12 * 24) (-(48 * d12)),
+      ← Int.add_assoc (1656 + 12 * 24 + -(48 * d12))]
+  rfl
+
+/-- Theorem 5A.4: Every coordinate of `4xGolay` (`8*c1 + 6*c2 + 4*c3 + 3*c4` with `c_k in {-1, +1}`)
+    is odd and strictly nonzero, with squared magnitude in `[1, 441]` (`0` axioms). -/
+theorem fourgolay_odd_coord_nonzero (c1 c2 c3 c4 : Int)
+    (hc1 : c1 = 1 ∨ c1 = -1) (hc2 : c2 = 1 ∨ c2 = -1)
+    (hc3 : c3 = 1 ∨ c3 = -1) (hc4 : c4 = 1 ∨ c4 = -1) :
+    let v := 8 * c1 + 6 * c2 + 4 * c3 + 3 * c4
+    1 ≤ v * v ∧ v * v ≤ 441 ∧ v ≠ 0 := by
+  rcases hc1 with rfl | rfl <;> rcases hc2 with rfl | rfl <;>
+    rcases hc3 with rfl | rfl <;> rcases hc4 with rfl | rfl <;> decide
+
+/-- Theorem 5A.5: Universal 24D block norm bounds for `GFNI-4xGolay` (`w = (8, 6, 4, 3)`):
+    for any 4 bipolar codewords in `{-1, +1}^24`, `24 <= ||8*c1 + 6*c2 + 4*c3 + 3*c4||^2 <= 10584`. -/
+theorem fourgolay_norm_sq_bounds (c1 c2 c3 c4 : Nat → Int)
+    (hc1 : ∀ i, i < 24 → c1 i = 1 ∨ c1 i = -1)
+    (hc2 : ∀ i, i < 24 → c2 i = 1 ∨ c2 i = -1)
+    (hc3 : ∀ i, i < 24 → c3 i = 1 ∨ c3 i = -1)
+    (hc4 : ∀ i, i < 24 → c4 i = 1 ∨ c4 i = -1) :
+    24 ≤ sumInt 24 (fun i =>
+      (8 * c1 i + 6 * c2 i + 4 * c3 i + 3 * c4 i) * (8 * c1 i + 6 * c2 i + 4 * c3 i + 3 * c4 i)) ∧
+    sumInt 24 (fun i =>
+      (8 * c1 i + 6 * c2 i + 4 * c3 i + 3 * c4 i) * (8 * c1 i + 6 * c2 i + 4 * c3 i + 3 * c4 i)) ≤ 10584 := by
+  constructor
+  · have hlo : sumInt 24 (fun _ => (1 : Int)) ≤
+        sumInt 24 (fun i =>
+          (8 * c1 i + 6 * c2 i + 4 * c3 i + 3 * c4 i) * (8 * c1 i + 6 * c2 i + 4 * c3 i + 3 * c4 i)) :=
+      sumInt_le_sumInt 24 _ _ (fun i hi =>
+        (fourgolay_odd_coord_nonzero (c1 i) (c2 i) (c3 i) (c4 i)
+          (hc1 i hi) (hc2 i hi) (hc3 i hi) (hc4 i hi)).1)
+    rw [sumInt_const 24 1] at hlo
+    exact hlo
+  · have hhi : sumInt 24 (fun i =>
+          (8 * c1 i + 6 * c2 i + 4 * c3 i + 3 * c4 i) * (8 * c1 i + 6 * c2 i + 4 * c3 i + 3 * c4 i)) ≤
+        sumInt 24 (fun _ => (441 : Int)) :=
+      sumInt_le_sumInt 24 _ _ (fun i hi =>
+        (fourgolay_odd_coord_nonzero (c1 i) (c2 i) (c3 i) (c4 i)
+          (hc1 i hi) (hc2 i hi) (hc3 i hi) (hc4 i hi)).2.1)
+    rw [sumInt_const 24 441] at hhi
+    exact hhi
+
+/-- Theorem 5A.6: Exact nested scaling identity `4xGolay = 2 * 3xGolay + 3 * c4`. -/
+theorem fourgolay_layer_nesting_exact (c1 c2 c3 c4 : Int) :
+    8 * c1 + 6 * c2 + 4 * c3 + 3 * c4 = 2 * (4 * c1 + 3 * c2 + 2 * c3) + 3 * c4 := by
+  rw [Int.mul_add, Int.mul_add, ← Int.mul_assoc, ← Int.mul_assoc, ← Int.mul_assoc]
+  rfl
+
+/-- Theorem 5B.1: Shared-LUT `3xGolay` (`W_3 = 4 + 3 + 2 = 9`) Corollary-1 error composition:
+    `|a_k_hat - a_k| <= eta` (`k = 1..3`) implies
+    `|(4*a1h + 3*a2h + 2*a3h) - (4*a1 + 3*a2 + 2*a3)| <= 9*eta` (`0 Classical.choice`). -/
+theorem shared_lut_threegolay_error_bound (a1 a1_hat a2 a2_hat a3 a3_hat eta : Int)
+    (h1lo : -eta ≤ a1_hat - a1) (h1hi : a1_hat - a1 ≤ eta)
+    (h2lo : -eta ≤ a2_hat - a2) (h2hi : a2_hat - a2 ≤ eta)
+    (h3lo : -eta ≤ a3_hat - a3) (h3hi : a3_hat - a3 ≤ eta) :
+    -(9 * eta) ≤ (4 * a1_hat + 3 * a2_hat + 2 * a3_hat) - (4 * a1 + 3 * a2 + 2 * a3) ∧
+    (4 * a1_hat + 3 * a2_hat + 2 * a3_hat) - (4 * a1 + 3 * a2 + 2 * a3) ≤ 9 * eta := by
+  have s1 := int_scaled_err_sandwich 4 a1 a1_hat eta (by decide) h1lo h1hi
+  have s2 := int_scaled_err_sandwich 3 a2 a2_hat eta (by decide) h2lo h2hi
+  have s3 := int_scaled_err_sandwich 2 a3 a3_hat eta (by decide) h3lo h3hi
+  rw [int_sub3_eq]
+  constructor
+  · have hsum := Int.add_le_add (Int.add_le_add s1.1 s2.1) s3.1
+    have hcoeff : -(4 * eta) + -(3 * eta) + -(2 * eta) = -(9 * eta) := by
+      rw [← Int.neg_add, ← Int.neg_add, ← Int.add_mul, ← Int.add_mul]
+      rfl
+    rw [hcoeff] at hsum
+    exact hsum
+  · have hsum := Int.add_le_add (Int.add_le_add s1.2 s2.2) s3.2
+    have hcoeff : 4 * eta + 3 * eta + 2 * eta = 9 * eta := by
+      rw [← Int.add_mul, ← Int.add_mul]
+      rfl
+    rw [hcoeff] at hsum
+    exact hsum
+
+/-- Theorem 5B.2: Shared-LUT `4xGolay` (`W_4 = 8 + 6 + 4 + 3 = 21`) Corollary-1 error composition:
+    `|a_k_hat - a_k| <= eta` (`k = 1..4`) implies
+    `|(8*a1h + 6*a2h + 4*a3h + 3*a4h) - (8*a1 + 6*a2 + 4*a3 + 3*a4)| <= 21*eta` (`0 Classical.choice`). -/
+theorem shared_lut_fourgolay_error_bound (a1 a1_hat a2 a2_hat a3 a3_hat a4 a4_hat eta : Int)
+    (h1lo : -eta ≤ a1_hat - a1) (h1hi : a1_hat - a1 ≤ eta)
+    (h2lo : -eta ≤ a2_hat - a2) (h2hi : a2_hat - a2 ≤ eta)
+    (h3lo : -eta ≤ a3_hat - a3) (h3hi : a3_hat - a3 ≤ eta)
+    (h4lo : -eta ≤ a4_hat - a4) (h4hi : a4_hat - a4 ≤ eta) :
+    -(21 * eta) ≤ (8 * a1_hat + 6 * a2_hat + 4 * a3_hat + 3 * a4_hat) -
+                  (8 * a1 + 6 * a2 + 4 * a3 + 3 * a4) ∧
+    (8 * a1_hat + 6 * a2_hat + 4 * a3_hat + 3 * a4_hat) -
+    (8 * a1 + 6 * a2 + 4 * a3 + 3 * a4) ≤ 21 * eta := by
+  have s1 := int_scaled_err_sandwich 8 a1 a1_hat eta (by decide) h1lo h1hi
+  have s2 := int_scaled_err_sandwich 6 a2 a2_hat eta (by decide) h2lo h2hi
+  have s3 := int_scaled_err_sandwich 4 a3 a3_hat eta (by decide) h3lo h3hi
+  have s4 := int_scaled_err_sandwich 3 a4 a4_hat eta (by decide) h4lo h4hi
+  rw [int_sub4_eq]
+  constructor
+  · have hsum := Int.add_le_add (Int.add_le_add (Int.add_le_add s1.1 s2.1) s3.1) s4.1
+    have hcoeff : -(8 * eta) + -(6 * eta) + -(4 * eta) + -(3 * eta) = -(21 * eta) := by
+      rw [← Int.neg_add, ← Int.neg_add, ← Int.neg_add, ← Int.add_mul, ← Int.add_mul, ← Int.add_mul]
+      rfl
+    rw [hcoeff] at hsum
+    exact hsum
+  · have hsum := Int.add_le_add (Int.add_le_add (Int.add_le_add s1.2 s2.2) s3.2) s4.2
+    have hcoeff : 8 * eta + 6 * eta + 4 * eta + 3 * eta = 21 * eta := by
+      rw [← Int.add_mul, ← Int.add_mul, ← Int.add_mul]
+      rfl
+    rw [hcoeff] at hsum
+    exact hsum
+
+/-- Theorem 5C.1: AVX-512 chunked `u16` accumulation is unconditionally overflow-free for
+    `n_pairs <= 32` pairs of 24D blocks (`D <= 1536` per chunk) and 8-bit sextet LUT entries `b <= 255`:
+    `8 * n_pairs * b <= 65280 <= 65535 = UINT16_MAX` (`0` axioms). -/
+theorem u16_chunk32_no_overflow (n_pairs b : Nat) (hn : n_pairs ≤ 32) (hb : b ≤ 255) :
+    8 * n_pairs * b ≤ 65535 := by
+  have h1 : 8 * n_pairs ≤ 8 * 32 := Nat.mul_le_mul_left 8 hn
+  have h2 : 8 * n_pairs * b ≤ 8 * 32 * 255 := Nat.mul_le_mul h1 hb
+  exact Nat.le_trans h2 (by decide)
+
+/-- Theorem 5C.2: Weighted multi-layer `i32` accumulation across `k <= 4` layers (`W <= 21`),
+    `n_blk <= 100000` 24D blocks (`D <= 2,400,000`), and 8-bit sextet LUT entries `b <= 255`
+    is unconditionally overflow-free in signed 32-bit integers:
+    `W * (4 * n_blk * b) <= 2142000000 <= 2147483647 = INT32_MAX` (`0` axioms). -/
+theorem i32_multilayer_no_overflow (W n_blk b : Nat)
+    (hW : W ≤ 21) (hn : n_blk ≤ 100000) (hb : b ≤ 255) :
+    W * (4 * n_blk * b) ≤ 2147483647 := by
+  have h1 : 4 * n_blk ≤ 4 * 100000 := Nat.mul_le_mul_left 4 hn
+  have h2 : 4 * n_blk * b ≤ 4 * 100000 * 255 := Nat.mul_le_mul h1 hb
+  have h3 : W * (4 * n_blk * b) ≤ 21 * (4 * 100000 * 255) := Nat.mul_le_mul hW h2
+  exact Nat.le_trans h3 (by decide)
+
+/-- Theorem 5D.1: Exact cross-multiplied unbiased rescaling identity for any multi-layer integer
+    codeword `v` with radial projection `dot_ro` and scale `s = r_nsq / dot_ro`:
+    for query decomposition `<v, q> = alpha * dot_ro + e_perp`,
+    `r_nsq * <v, q> = dot_ro * (alpha * r_nsq) + r_nsq * e_perp` (so `E[e_perp] = 0` yields exact
+    unbiased estimator `E[s * <v, q>] = alpha * r_nsq = <r, q>`). -/
+theorem unbiased_rescale_radial_exact (r_nsq dot_ro alpha e_perp : Int) :
+    r_nsq * (alpha * dot_ro + e_perp) = dot_ro * (alpha * r_nsq) + r_nsq * e_perp := by
+  rw [Int.mul_add]
+  have hrad : r_nsq * (alpha * dot_ro) = dot_ro * (alpha * r_nsq) := by
+    rw [Int.mul_comm r_nsq (alpha * dot_ro), Int.mul_assoc alpha dot_ro r_nsq,
+        Int.mul_comm dot_ro r_nsq, Int.mul_comm alpha (r_nsq * dot_ro),
+        Int.mul_assoc r_nsq dot_ro alpha, Int.mul_comm r_nsq (dot_ro * alpha),
+        Int.mul_assoc dot_ro alpha r_nsq]
+  rw [hrad]
+
+/-- Theorem 5D.2: Scaled multi-layer LUT estimator perturbation bound:
+    if `s >= 0` and `|a_hat - a| <= W * eta`, then `|s * a_hat - s * a| <= s * (W * eta)`. -/
+theorem multilayer_estimator_lut_perturbation (s W eta a a_hat : Int)
+    (hs : 0 ≤ s) (hlo : -(W * eta) ≤ a_hat - a) (hhi : a_hat - a ≤ W * eta) :
+    -(s * (W * eta)) ≤ s * a_hat - s * a ∧ s * a_hat - s * a ≤ s * (W * eta) :=
+  int_scaled_err_sandwich s a a_hat (W * eta) hs hlo hhi
+
+/-- Theorem 5E.1: Progressive `0.5b -> 1.5b/2.0b` split-slab pruning soundness under shared-LUT
+    quantization slacks `eps1, eps2`: if `s_true <= u1_hat + eps1` and `s_true <= u2_hat + eps2`,
+    then every true top-k neighbor `tau <= s_true` passes BOTH Stage 1 and Stage 2 (`0` axioms). -/
+theorem progressive_multilayer_prune_sound (s_true u1_hat eps1 u2_hat eps2 tau : Int)
+    (hu1 : s_true ≤ u1_hat + eps1) (hu2 : s_true ≤ u2_hat + eps2) (htop : tau ≤ s_true) :
+    tau ≤ u1_hat + eps1 ∧ tau ≤ u2_hat + eps2 :=
+  ⟨Int.le_trans htop hu1, Int.le_trans htop hu2⟩
+
+/-- Theorem 5E.2: Constructive Bonferroni union-bound soundness across Stage 1 (`0.5b`) and
+    Stage 2 (`1.5b`/`2.0b`): `fail1 <= d1`, `fail2 <= d2`, `d1 + d2 <= delta` implies
+    `fail1 + fail2 <= delta` (`0` axioms). -/
+theorem progressive_multilayer_union_bound (fail1 fail2 d1 d2 delta : Int)
+    (h1 : fail1 ≤ d1) (h2 : fail2 ≤ d2) (hb : d1 + d2 ≤ delta) :
+    fail1 + fail2 ≤ delta :=
+  Int.le_trans (Int.add_le_add h1 h2) hb
+
+/-- Theorem 5E.3: Strict multi-layer alignment chain `0 < c1 < c3 < c4` (`0.5b < 1.5b < 2.0b`)
+    implies strictly shrinking squared spherical tangents across both progressive transitions. -/
+theorem progressive_multilayer_strict_tan_chain (c1 c3 c4 M : Int)
+    (hc1 : 0 < c1) (h13 : c1 < c3) (h34 : c3 < c4) (hM : 0 < M) :
+    (M * M - c3 * c3) * (c1 * c1) < (M * M - c1 * c1) * (c3 * c3) ∧
+    (M * M - c4 * c4) * (c3 * c3) < (M * M - c3 * c3) * (c4 * c4) :=
+  ⟨progressive_alignment_strict_tan_dominance c1 c3 M hc1 h13 hM,
+   progressive_alignment_strict_tan_dominance c3 c4 M (Int.lt_trans hc1 h13) h34 hM⟩
+
+-- ============================================================================
+-- 7. Explicit Axiom Audit (Zero `sorryAx`, Zero `Lean.ofReduceBool`)
 -- ============================================================================
 
 #print axioms g8_weight_enumerator_exact
@@ -435,5 +717,21 @@ theorem progressive_union_bound_error_budget (fail1 fail2 d1 d2 delta : Int)
 #print axioms progressive_alignment_strict_tan_dominance
 #print axioms progressive_stage2_tighter_linear_ub
 #print axioms progressive_union_bound_error_budget
+#print axioms sumInt_le_sumInt
+#print axioms threegolay_odd_coord_nonzero
+#print axioms threegolay_norm_sq_bounds
+#print axioms threegolay_block_norm_sq_formula
+#print axioms fourgolay_odd_coord_nonzero
+#print axioms fourgolay_norm_sq_bounds
+#print axioms fourgolay_layer_nesting_exact
+#print axioms shared_lut_threegolay_error_bound
+#print axioms shared_lut_fourgolay_error_bound
+#print axioms u16_chunk32_no_overflow
+#print axioms i32_multilayer_no_overflow
+#print axioms unbiased_rescale_radial_exact
+#print axioms multilayer_estimator_lut_perturbation
+#print axioms progressive_multilayer_prune_sound
+#print axioms progressive_multilayer_union_bound
+#print axioms progressive_multilayer_strict_tan_chain
 
 end ConeRaBitQ.GolayLeech

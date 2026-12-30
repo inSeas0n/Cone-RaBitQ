@@ -3,8 +3,9 @@ import ConeRaBitQ
 /-!
 # Cone-RaBitQ Palomar Challenge & Exhaustive Axiom Audit (`Challenge.lean`)
 
-Single-import Pure-`Init` Lean 4.36.0 Palomar entry point pinning all 96 public theorems
-across `ConeRaBitQProof`, `AsymmetricLatticeProof`, and `GolayLeechConeProof` via
+Single-import Pure-`Init` Lean 4.36.0 Palomar entry point pinning all 112 public theorems
+(96 preserved v3.0.0 + 16 constructive v3.1.0 with 0 `Classical.choice`) across
+`ConeRaBitQProof`, `AsymmetricLatticeProof`, and `GolayLeechConeProof` via
 `#guard_msgs (whitespace := lax) in #print axioms` (strictly `<= {propext, Classical.choice, Quot.sound}`,
 0 Mathlib, 0 `sorryAx`, 0 `native_decide`, 0 `Lean.ofReduceBool`, 0 `Lean.trustCompiler`).
 -/
@@ -394,5 +395,69 @@ namespace ConeRaBitQ.Challenge
 /-- info: 'ConeRaBitQ.GolayLeech.progressive_union_bound_error_budget' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms ConeRaBitQ.GolayLeech.progressive_union_bound_error_budget
+
+/-- info: 'ConeRaBitQ.GolayLeech.sumInt_le_sumInt' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.sumInt_le_sumInt
+
+/-- info: 'ConeRaBitQ.GolayLeech.threegolay_odd_coord_nonzero' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.threegolay_odd_coord_nonzero
+
+/-- info: 'ConeRaBitQ.GolayLeech.threegolay_norm_sq_bounds' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.threegolay_norm_sq_bounds
+
+/-- info: 'ConeRaBitQ.GolayLeech.threegolay_block_norm_sq_formula' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.threegolay_block_norm_sq_formula
+
+/-- info: 'ConeRaBitQ.GolayLeech.fourgolay_odd_coord_nonzero' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.fourgolay_odd_coord_nonzero
+
+/-- info: 'ConeRaBitQ.GolayLeech.fourgolay_norm_sq_bounds' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.fourgolay_norm_sq_bounds
+
+/-- info: 'ConeRaBitQ.GolayLeech.fourgolay_layer_nesting_exact' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.fourgolay_layer_nesting_exact
+
+/-- info: 'ConeRaBitQ.GolayLeech.shared_lut_threegolay_error_bound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.shared_lut_threegolay_error_bound
+
+/-- info: 'ConeRaBitQ.GolayLeech.shared_lut_fourgolay_error_bound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.shared_lut_fourgolay_error_bound
+
+/-- info: 'ConeRaBitQ.GolayLeech.u16_chunk32_no_overflow' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.u16_chunk32_no_overflow
+
+/-- info: 'ConeRaBitQ.GolayLeech.i32_multilayer_no_overflow' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.i32_multilayer_no_overflow
+
+/-- info: 'ConeRaBitQ.GolayLeech.unbiased_rescale_radial_exact' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.unbiased_rescale_radial_exact
+
+/-- info: 'ConeRaBitQ.GolayLeech.multilayer_estimator_lut_perturbation' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.multilayer_estimator_lut_perturbation
+
+/-- info: 'ConeRaBitQ.GolayLeech.progressive_multilayer_prune_sound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.progressive_multilayer_prune_sound
+
+/-- info: 'ConeRaBitQ.GolayLeech.progressive_multilayer_union_bound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.progressive_multilayer_union_bound
+
+/-- info: 'ConeRaBitQ.GolayLeech.progressive_multilayer_strict_tan_chain' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ConeRaBitQ.GolayLeech.progressive_multilayer_strict_tan_chain
 
 end ConeRaBitQ.Challenge

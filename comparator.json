@@ -98,7 +98,23 @@
     "ConeRaBitQ.GolayLeech.progressive_two_stage_prune_sound",
     "ConeRaBitQ.GolayLeech.progressive_alignment_strict_tan_dominance",
     "ConeRaBitQ.GolayLeech.progressive_stage2_tighter_linear_ub",
-    "ConeRaBitQ.GolayLeech.progressive_union_bound_error_budget"
+    "ConeRaBitQ.GolayLeech.progressive_union_bound_error_budget",
+    "ConeRaBitQ.GolayLeech.sumInt_le_sumInt",
+    "ConeRaBitQ.GolayLeech.threegolay_odd_coord_nonzero",
+    "ConeRaBitQ.GolayLeech.threegolay_norm_sq_bounds",
+    "ConeRaBitQ.GolayLeech.threegolay_block_norm_sq_formula",
+    "ConeRaBitQ.GolayLeech.fourgolay_odd_coord_nonzero",
+    "ConeRaBitQ.GolayLeech.fourgolay_norm_sq_bounds",
+    "ConeRaBitQ.GolayLeech.fourgolay_layer_nesting_exact",
+    "ConeRaBitQ.GolayLeech.shared_lut_threegolay_error_bound",
+    "ConeRaBitQ.GolayLeech.shared_lut_fourgolay_error_bound",
+    "ConeRaBitQ.GolayLeech.u16_chunk32_no_overflow",
+    "ConeRaBitQ.GolayLeech.i32_multilayer_no_overflow",
+    "ConeRaBitQ.GolayLeech.unbiased_rescale_radial_exact",
+    "ConeRaBitQ.GolayLeech.multilayer_estimator_lut_perturbation",
+    "ConeRaBitQ.GolayLeech.progressive_multilayer_prune_sound",
+    "ConeRaBitQ.GolayLeech.progressive_multilayer_union_bound",
+    "ConeRaBitQ.GolayLeech.progressive_multilayer_strict_tan_chain"
   ],
   "permitted_axioms": [
     "propext",
@@ -109,15 +125,15 @@
   "lake_dir": "proofs/lean",
   "lean_toolchain": "leanprover/lean4:v4.36.0",
   "challenge_file": "proofs/lean/Challenge.lean",
-  "comparator_hash": "e927f0afec90c4c5af5b9ef2e5ef20657d2c676a83bca9e71604e6f89dbcc385",
+  "comparator_hash": "a13b09fdc57d71014591ca562a043e11e2ff9aeb3384f527f7c82329f541c0fb",
   "file_sha256": {
     "proofs/lean/AsymmetricLatticeProof.lean": "5f6bf8284677d2bf3d6ed973c346f574af67dab7d28ec2d52ec122358780c73b",
-    "proofs/lean/Challenge.lean": "820646d40a80122b96fc1c165619e699ce9fe7e7190e0a59e961a260fd157e6f",
+    "proofs/lean/Challenge.lean": "d24b296d536d1d61c5443d5bc12510a9f4afc7f9fecf6fb14375adf9817d85cf",
     "proofs/lean/ConeRaBitQ.lean": "c166c89fc21dadf0d560a329c50af43e72a34b6ae2ecf3af1c4a7b3ef98a8418",
     "proofs/lean/ConeRaBitQProof.lean": "0f2fe48282692f29fc378f7590875e41aedd03bf1b912552b17ee17c7e2ba51c",
-    "proofs/lean/GolayLeechConeProof.lean": "b20f8c8492dcbf009810daf95eb6abc7c72129bb559716a61b341c9da82c058f",
+    "proofs/lean/GolayLeechConeProof.lean": "00e64d3071e562101670e52b7662879c58850c5956503ed3fd7300f9e6f16da0",
     "proofs/lean/lake-manifest.json": "03544337f9ea5b34ce060d5e47f6744379c772a9e73dc2b04dc55d07a1977a49",
-    "proofs/lean/lakefile.toml": "e3a918831f2dbdc557a5d266eec559991d6bcd53ba97714006c0fca52eabb607",
+    "proofs/lean/lakefile.toml": "fcbecf5284d02bdebe3f49a899ee66d5bf3a8c4b5b1133f6710b2eeb2dcb0fe6",
     "proofs/lean/lean-toolchain": "582a63f8f9c5128067b688778c1051cf1464c3ca9d57b9325025c051c29b774a"
   },
   "paranoid_kernel_receipt": {
@@ -129,8 +145,8 @@
       "leanchecker-paranoid",
       "nanoda_bin"
     ],
-    "paranoid_theorems_checked": 96,
-    "note": "100% Pure-Init Lean 4.36.0 (0 Mathlib, 0 sorryAx, 0 native_decide); full NDJSON export of all 96 Challenge.lean theorems across ConeRaBitQProof, AsymmetricLatticeProof, and GolayLeechConeProof replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
+    "paranoid_theorems_checked": 112,
+    "note": "100% Pure-Init Lean 4.36.0 (0 Mathlib, 0 sorryAx, 0 native_decide); full NDJSON export of all 112 Challenge.lean theorems (96 preserved v3.0.0 + 16 constructive v3.1.0 with 0 Classical.choice) across ConeRaBitQProof, AsymmetricLatticeProof, and GolayLeechConeProof replays cleanly across lean-kernel-challenge, leanchecker-paranoid, nanoda_bin, con-leche, and con-ron.",
     "verify_command": "agy-verify publish-audit --repo Cone-RaBitQ --paranoid --palomar-ready --pretty"
   }
 }
