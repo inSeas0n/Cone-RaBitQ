@@ -81,3 +81,10 @@ def test_armv9_golay_sme2_live_tensor_g6_receipt() -> None:
     assert arm["bmopa_tile16x64_speedup_vs_scalar"] >= 5.0
     assert arm["golay4x_speedup_vs_scalar"] >= 5.0
     assert arm["multicore_vqtbl4q_neon_mvps"]["tmax"] > arm["multicore_vqtbl4q_neon_mvps"]["t1"]
+    het = arm["heterogeneous_fused_pipeline"]
+    assert het["prime_sme2_threads"] == 1
+    assert het["worker_sve2_neon_threads"] == 6
+    assert het["mismatches"] == 0
+    assert het["concurrent_bmopa_16x64_gops"] >= 4000.0
+    assert het["concurrent_golay4x_gops"] >= 3500.0
+    assert het["concurrent_bmopa_workers_fused_bext_vqtbl4q_mvps"] >= 500.0

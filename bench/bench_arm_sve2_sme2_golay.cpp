@@ -371,6 +371,110 @@ int main() {
             });
     }
 
+    // 7. Heterogeneous Fused Pipeline: 1 Prime SME2 (cpu6) + 6 Worker SVE2/NEON cores (cpu5..cpu0)
+    const int het_workers = std::min(6, std::max(1, online_cores - 1));
+    std::atomic<std::uint64_t> het_mismatches{0};
+
+    auto run_het_window = [&](auto&& prime_step, auto&& prime_verify, double prime_ops_per_iter,
+                              double& out_prime_gops, double& out_worker_mvps, double& out_window_ms) {
+        std::atomic<int> ready{0};
+        std::atomic<bool> go{false};
+        std::atomic<bool> stop{false};
+        std::atomic<std::uint64_t> prime_iters{0};
+        std::atomic<std::uint64_t> worker_passes{0};
+        const int batch = used_sme2 ? 64 : 4;
+
+        std::thread prime_th([&]() {
+#if defined(__linux__)
+            cpu_set_t mask{};
+            CPU_ZERO(&mask);
+            CPU_SET(sorted_cores[0], &mask);
+            sched_setaffinity(0, sizeof(mask), &mask);
+#endif
+            ready.fetch_add(1, std::memory_order_acq_rel);
+            while (!go.load(std::memory_order_acquire)) {
+            }
+            std::uint64_t iters = 0;
+            while (!stop.load(std::memory_order_relaxed)) {
+                for (int b = 0; b < batch; ++b) prime_step();
+                iters += static_cast<std::uint64_t>(batch);
+            }
+            prime_iters.store(iters, std::memory_order_relaxed);
+            std::uint64_t bad = prime_verify();
+            if (bad) het_mismatches.fetch_add(bad, std::memory_order_relaxed);
+        });
+
+        std::vector<std::thread> workers;
+        workers.reserve(static_cast<std::size_t>(het_workers));
+        for (int w = 0; w < het_workers; ++w) {
+            workers.emplace_back([&, w]() {
+#if defined(__linux__)
+                const std::size_t core_idx = static_cast<std::size_t>((w + 1) < online_cores ? (w + 1) : (online_cores - 1));
+                cpu_set_t mask{};
+                CPU_ZERO(&mask);
+                CPU_SET(sorted_cores[core_idx], &mask);
+                sched_setaffinity(0, sizeof(mask), &mask);
+#endif
+                auto& lm0 = mc_m0_bufs[static_cast<std::size_t>(w)];
+                auto& lm1 = mc_m1_bufs[static_cast<std::size_t>(w)];
+                auto& llut = mc_lut_bufs[static_cast<std::size_t>(w)];
+                ready.fetch_add(1, std::memory_order_acq_rel);
+                while (!go.load(std::memory_order_acquire)) {
+                }
+                std::uint64_t passes = 0;
+                while (!stop.load(std::memory_order_relaxed)) {
+                    unpack_golay12_pairs_sve2_bext(packed.data(), lm0.data(), lm1.data(), N);
+                    golay24_sextet_lut_neon_vqtbl4q(
+                        s0.data(), s1.data(), s2.data(), s3.data(),
+                        lut0, lut1, lut2, lut3, llut.data(), N);
+                    ++passes;
+                }
+                worker_passes.fetch_add(passes, std::memory_order_relaxed);
+                std::uint64_t bad = 0;
+                for (std::size_t i = 0; i < N; ++i) {
+                    if (lm0[i] != m0_s[i] || lm1[i] != m1_s[i] || llut[i] != lut_s[i]) ++bad;
+                }
+                if (bad) het_mismatches.fetch_add(bad, std::memory_order_relaxed);
+            });
+        }
+
+        while (ready.load(std::memory_order_acquire) < (1 + het_workers)) {
+            std::this_thread::yield();
+        }
+        const auto tw0 = std::chrono::steady_clock::now();
+        go.store(true, std::memory_order_release);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        stop.store(true, std::memory_order_release);
+        prime_th.join();
+        for (auto& th : workers) th.join();
+        const double dt = std::chrono::duration<double>(std::chrono::steady_clock::now() - tw0).count();
+        out_window_ms = dt * 1e3;
+        out_prime_gops = (static_cast<double>(prime_iters.load()) * prime_ops_per_iter) / dt / 1e9;
+        out_worker_mvps = (static_cast<double>(worker_passes.load()) * static_cast<double>(N)) / dt / 1e6;
+    };
+
+    alignas(64) std::int32_t het_t64_out[1024]{};
+    double het_t64_gops = 0.0, het_t64_worker_mvps = 0.0, het_t64_ms = 0.0;
+    run_het_window(
+        [&]() { golay24_tile16x64_bmopa_sme2(q_blk, db_4tiles, N_BLK_TILE, het_t64_out); },
+        [&]() {
+            std::uint64_t bad = 0;
+            for (std::size_t i = 0; i < 1024; ++i) if (het_t64_out[i] != tile64_s[i]) ++bad;
+            return bad;
+        },
+        t64_ops_per_call, het_t64_gops, het_t64_worker_mvps, het_t64_ms);
+
+    alignas(64) std::int32_t het_g4x_out[256]{};
+    double het_g4x_gops = 0.0, het_g4x_worker_mvps = 0.0, het_g4x_ms = 0.0;
+    run_het_window(
+        [&]() { golay_multilayer_4x_tile16x16_bmopa_sme2(q_4x, db_4x, N_BLK_TILE, kFourGolayWeights, het_g4x_out); },
+        [&]() {
+            std::uint64_t bad = 0;
+            for (std::size_t i = 0; i < 256; ++i) if (het_g4x_out[i] != g4x_s[i]) ++bad;
+            return bad;
+        },
+        g4x_ops_per_call, het_g4x_gops, het_g4x_worker_mvps, het_g4x_ms);
+
     const double bext_s_mvps = (static_cast<double>(N) * REPS_BEXT) / dt_bext_s / 1e6;
     const double bext_v_mvps = (static_cast<double>(N) * REPS_BEXT) / dt_bext_v / 1e6;
     const double lut_s_mvps = (static_cast<double>(N) * REPS_LUT) / dt_lut_s / 1e6;
@@ -379,6 +483,7 @@ int main() {
     const double t64_eff_gops = t64_ops_per_call / dt_t64_v / 1e9;
     const double g4x_eff_gops = g4x_ops_per_call / dt_g4x_v / 1e9;
     const std::uint64_t total_mc_bad = mc_mismatches.load();
+    const std::uint64_t total_het_bad = het_mismatches.load();
 
     std::printf("{\n");
 #if defined(__aarch64__)
@@ -421,11 +526,24 @@ int main() {
                 mc_g4x_gops[0], mc_g4x_gops[1], mc_g4x_gops[2], mc_g4x_gops[3]);
     std::printf("  \"multicore_vqtbl4q_neon_mvps\": {\"t1\": %.2f, \"t2\": %.2f, \"t4\": %.2f, \"tmax\": %.2f},\n",
                 mc_lut_mvps[0], mc_lut_mvps[1], mc_lut_mvps[2], mc_lut_mvps[3]);
-    std::printf("  \"multicore_bext_sve2_mvps\": {\"t1\": %.2f, \"t2\": %.2f, \"t4\": %.2f, \"tmax\": %.2f}\n",
+    std::printf("  \"multicore_bext_sve2_mvps\": {\"t1\": %.2f, \"t2\": %.2f, \"t4\": %.2f, \"tmax\": %.2f},\n",
                 mc_bext_mvps[0], mc_bext_mvps[1], mc_bext_mvps[2], mc_bext_mvps[3]);
+    std::printf("  \"heterogeneous_fused_pipeline\": {\n");
+    std::printf("    \"prime_sme2_threads\": 1,\n");
+    std::printf("    \"worker_sve2_neon_threads\": %d,\n", het_workers);
+    std::printf("    \"bmopa_window_ms\": %.1f,\n", het_t64_ms);
+    std::printf("    \"concurrent_bmopa_16x64_gops\": %.2f,\n", het_t64_gops);
+    std::printf("    \"bmopa_sme2_retention_pct\": %.1f,\n", (t64_eff_gops > 0.0) ? (100.0 * het_t64_gops / t64_eff_gops) : 0.0);
+    std::printf("    \"concurrent_bmopa_workers_fused_bext_vqtbl4q_mvps\": %.2f,\n", het_t64_worker_mvps);
+    std::printf("    \"golay4x_window_ms\": %.1f,\n", het_g4x_ms);
+    std::printf("    \"concurrent_golay4x_gops\": %.2f,\n", het_g4x_gops);
+    std::printf("    \"golay4x_sme2_retention_pct\": %.1f,\n", (g4x_eff_gops > 0.0) ? (100.0 * het_g4x_gops / g4x_eff_gops) : 0.0);
+    std::printf("    \"concurrent_golay4x_workers_fused_bext_vqtbl4q_mvps\": %.2f,\n", het_g4x_worker_mvps);
+    std::printf("    \"mismatches\": %" PRIu64 "\n", total_het_bad);
+    std::printf("  }\n");
     std::printf("}\n");
 
     const bool ok = (bext_mismatches == 0 && lut_mismatches == 0 && tile_mismatches == 0 &&
-                     t64_mismatches == 0 && g4x_mismatches == 0 && total_mc_bad == 0);
+                     t64_mismatches == 0 && g4x_mismatches == 0 && total_mc_bad == 0 && total_het_bad == 0);
     return ok ? 0 : 1;
 }
