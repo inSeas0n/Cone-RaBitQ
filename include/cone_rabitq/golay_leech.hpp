@@ -29,6 +29,12 @@
 #define CONE_RABITQ_HAS_AVX512_GFNI_VBMI 0
 #endif
 
+#if defined(__aarch64__) && defined(__ARM_FEATURE_SVE2)
+#define CONE_RABITQ_HAS_ARM_SVE2_SME2 1
+#else
+#define CONE_RABITQ_HAS_ARM_SVE2_SME2 0
+#endif
+
 // Enforce zero FMA contraction across MSVC, GCC, and Clang so scalar and SIMD
 // float32/float64 epilogues stay 0.0-ULP bit-exact across platforms.
 #if defined(__clang__)
@@ -155,6 +161,8 @@ struct GolayLeechPresetInfo {
 [[nodiscard]] constexpr std::string_view active_golay_simd_backend() noexcept {
 #if CONE_RABITQ_HAS_AVX512_GFNI_VBMI
     return "avx512_gfni_vbmi";
+#elif CONE_RABITQ_HAS_ARM_SVE2_SME2
+    return "arm_sve2_sme2";
 #else
     return "scalar";
 #endif

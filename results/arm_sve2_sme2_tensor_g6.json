@@ -3,40 +3,128 @@
   "cross_arch_parity": {
     "bext_100k_exact": true,
     "vqtbl4q_100k_exact": true,
-    "bmopa_tile256_1536d_exact": true
+    "bmopa_tile256_1536d_exact": true,
+    "bmopa_tile16x64_1536d_exact": true,
+    "golay4x_tile256_1536d_exact": true
   },
   "desktop_ryzen9800x3d": {
     "arch": "x86_64",
+    "online_cores": 16,
+    "sme2_cores_verified": 0,
     "sme2_bmopa_active": false,
     "checksum_bext_100k": "0x41e9c512c07236b9",
     "checksum_vqtbl4q_100k": "0xf9b6db6525bae36e",
     "checksum_bmopa_tile256_1536d": "0x0de780e2b574f87d",
+    "checksum_bmopa_tile16x64_1536d": "0x2b111784eef04e05",
+    "checksum_golay4x_tile256_1536d": "0xcb1e5b69b8aa71d5",
     "bext_mismatches": 0,
     "vqtbl4q_mismatches": 0,
     "bmopa_tile_mismatches": 0,
-    "bext_scalar_mvps": 5957.35,
-    "bext_sve2_mvps": 5981.4,
-    "vqtbl4q_scalar_mvps": 1090.35,
-    "vqtbl4q_neon_mvps": 1089.73,
-    "bmopa_tile_1536d_us": 2.995,
-    "bmopa_tile_effective_golay24_gops": 262.59,
-    "bmopa_tile_speedup_vs_scalar": 0.94
+    "bmopa_tile16x64_mismatches": 0,
+    "golay4x_tile_mismatches": 0,
+    "multicore_mismatches": 0,
+    "bext_scalar_mvps": 6109.67,
+    "bext_sve2_mvps": 6154.79,
+    "vqtbl4q_scalar_mvps": 1434.1,
+    "vqtbl4q_neon_mvps": 1436.38,
+    "bmopa_tile_1536d_us": 2.827,
+    "bmopa_tile_effective_golay24_gops": 278.23,
+    "bmopa_tile_speedup_vs_scalar": 1.0,
+    "bmopa_tile16x64_1536d_us": 24.863,
+    "bmopa_tile16x64_effective_golay24_gops": 126.52,
+    "bmopa_tile16x64_speedup_vs_scalar": 0.94,
+    "golay4x_tile_1536d_us": 22.253,
+    "golay4x_effective_gops": 141.36,
+    "golay4x_speedup_vs_scalar": 1.01,
+    "multicore_threads": [
+      1,
+      2,
+      4,
+      16
+    ],
+    "multicore_bmopa_16x64_gops": {
+      "t1": 131.0,
+      "t2": 262.23,
+      "t4": 518.93,
+      "tmax": 600.67
+    },
+    "multicore_golay4x_gops": {
+      "t1": 136.32,
+      "t2": 273.3,
+      "t4": 549.17,
+      "tmax": 537.99
+    },
+    "multicore_vqtbl4q_neon_mvps": {
+      "t1": 1481.93,
+      "t2": 2966.82,
+      "t4": 5084.99,
+      "tmax": 8610.51
+    },
+    "multicore_bext_sve2_mvps": {
+      "t1": 5803.16,
+      "t2": 11443.94,
+      "t4": 20886.64,
+      "tmax": 27178.91
+    }
   },
   "fold_tensor_g6": {
     "arch": "aarch64",
+    "online_cores": 7,
+    "sme2_cores_verified": 7,
     "sme2_bmopa_active": true,
     "checksum_bext_100k": "0x41e9c512c07236b9",
     "checksum_vqtbl4q_100k": "0xf9b6db6525bae36e",
     "checksum_bmopa_tile256_1536d": "0x0de780e2b574f87d",
+    "checksum_bmopa_tile16x64_1536d": "0x2b111784eef04e05",
+    "checksum_golay4x_tile256_1536d": "0xcb1e5b69b8aa71d5",
     "bext_mismatches": 0,
     "vqtbl4q_mismatches": 0,
     "bmopa_tile_mismatches": 0,
-    "bext_scalar_mvps": 484.65,
-    "bext_sve2_mvps": 544.52,
-    "vqtbl4q_scalar_mvps": 435.85,
-    "vqtbl4q_neon_mvps": 2872.3,
-    "bmopa_tile_1536d_us": 0.286,
-    "bmopa_tile_effective_golay24_gops": 2747.52,
-    "bmopa_tile_speedup_vs_scalar": 60.86
+    "bmopa_tile16x64_mismatches": 0,
+    "golay4x_tile_mismatches": 0,
+    "multicore_mismatches": 0,
+    "bext_scalar_mvps": 383.57,
+    "bext_sve2_mvps": 460.63,
+    "vqtbl4q_scalar_mvps": 375.14,
+    "vqtbl4q_neon_mvps": 2720.86,
+    "bmopa_tile_1536d_us": 0.308,
+    "bmopa_tile_effective_golay24_gops": 2551.31,
+    "bmopa_tile_speedup_vs_scalar": 63.03,
+    "bmopa_tile16x64_1536d_us": 0.536,
+    "bmopa_tile16x64_effective_golay24_gops": 5869.45,
+    "bmopa_tile16x64_speedup_vs_scalar": 107.82,
+    "golay4x_tile_1536d_us": 0.617,
+    "golay4x_effective_gops": 5101.09,
+    "golay4x_speedup_vs_scalar": 75.66,
+    "multicore_threads": [
+      1,
+      2,
+      4,
+      7
+    ],
+    "multicore_bmopa_16x64_gops": {
+      "t1": 5789.81,
+      "t2": 2577.37,
+      "t4": 2836.22,
+      "tmax": 3391.0
+    },
+    "multicore_golay4x_gops": {
+      "t1": 2529.4,
+      "t2": 2291.49,
+      "t4": 2457.8,
+      "tmax": 3002.57
+    },
+    "multicore_vqtbl4q_neon_mvps": {
+      "t1": 2831.15,
+      "t2": 1306.54,
+      "t4": 2565.48,
+      "tmax": 3581.4
+    },
+    "multicore_bext_sve2_mvps": {
+      "t1": 534.01,
+      "t2": 802.09,
+      "t4": 1631.54,
+      "tmax": 2401.53
+    }
   }
 }

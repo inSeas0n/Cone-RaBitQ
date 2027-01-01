@@ -25,6 +25,10 @@ inline constexpr std::array<std::uint32_t, 12> kG24SysRows = {
     0xA6E100u, 0xCB6200u, 0xF1C400u, 0xFE0800u,
 };
 
+// Exact integer multi-layer weights matching golay_leech.hpp (3xGolay 1.5b, 4xGolay 2.0b).
+inline constexpr std::array<std::int32_t, 4> kThreeGolayWeights = {4, 3, 2, 0};
+inline constexpr std::array<std::int32_t, 4> kFourGolayWeights = {8, 6, 4, 3};
+
 [[nodiscard]] inline std::uint32_t encode_g24(std::uint32_t msg12) noexcept {
     std::uint32_t cw = 0;
     for (std::size_t k = 0; k < 12; ++k) {
@@ -164,26 +168,66 @@ inline void golay24_tile16x16_scalar(
     }
 }
 
+// 4-tile (16 queries x 64 db vectors) scalar reference matching ZA0..ZA3 layout.
+// `db_4tiles` consists of 4 contiguous 16-vector strips of length `n_blk * 16` each.
+// Output layout: `out_dots[t * 256 + r * 16 + c]` for tile `t in 0..3`.
+inline void golay24_tile16x64_scalar(
+    const std::uint32_t* q_blocks,
+    const std::uint32_t* db_4tiles,
+    std::size_t n_blk,
+    std::int32_t out_dots[1024]) noexcept {
+    const std::size_t strip_stride = n_blk * 16;
+    for (std::size_t t = 0; t < 4; ++t) {
+        golay24_tile16x16_scalar(q_blocks, db_4tiles + t * strip_stride, n_blk, out_dots + t * 256);
+    }
+}
+
+// Lean Theorem 2 (`bmopa_multilayer_golay4_exact`):
+// Exact fused 4-layer weighted Golay-24 inner-product tile (3xGolay w={4,3,2,0}, 4xGolay w={8,6,4,3}).
+// Interleaved slab layout: `q_4x` and `db_4x` have shape [n_blk][4][16] uint32_t (each < 2^24).
+inline void golay_multilayer_4x_tile16x16_scalar(
+    const std::uint32_t* q_4x,
+    const std::uint32_t* db_4x,
+    std::size_t n_blk,
+    const std::array<std::int32_t, 4>& weights,
+    std::int32_t out_dots[256]) noexcept {
+    for (std::size_t r = 0; r < 16; ++r) {
+        for (std::size_t c = 0; c < 16; ++c) {
+            std::int64_t acc = 0;
+            for (std::size_t b = 0; b < n_blk; ++b) {
+                for (std::size_t l = 0; l < 4; ++l) {
+                    const std::size_t base = (b * 4 + l) * 16;
+                    acc += static_cast<std::int64_t>(weights[l]) *
+                           scalar_bipolar_dot24(q_4x[base + r], db_4x[base + c]);
+                }
+            }
+            out_dots[r * 16 + c] = static_cast<std::int32_t>(acc);
+        }
+    }
+}
+
 #if defined(__aarch64__)
 namespace detail {
-inline sigjmp_buf g_sme2_jmp;
+inline thread_local sigjmp_buf g_sme2_jmp;
 inline void sme2_sigill_handler(int) { siglongjmp(g_sme2_jmp, 1); }
 }  // namespace detail
 
-[[nodiscard]] inline bool runtime_has_sme2_svl64() noexcept {
-    static const bool supported = []() noexcept {
-        struct sigaction sa{}, old{};
-        sa.sa_handler = detail::sme2_sigill_handler;
-        sigaction(SIGILL, &sa, &old);
-        if (sigsetjmp(detail::g_sme2_jmp, 1) != 0) {
-            sigaction(SIGILL, &old, nullptr);
-            return false;
-        }
-        std::uint64_t svl = 0;
-        __asm__ volatile(".arch_extension sme\n rdsvl %0, #1" : "=r"(svl));
+[[nodiscard]] inline bool probe_sme2_svl64_this_thread() noexcept {
+    struct sigaction sa{}, old{};
+    sa.sa_handler = detail::sme2_sigill_handler;
+    sigaction(SIGILL, &sa, &old);
+    if (sigsetjmp(detail::g_sme2_jmp, 1) != 0) {
         sigaction(SIGILL, &old, nullptr);
-        return svl == 64ULL;
-    }();
+        return false;
+    }
+    std::uint64_t svl = 0;
+    __asm__ volatile(".arch_extension sme\n rdsvl %0, #1" : "=r"(svl));
+    sigaction(SIGILL, &old, nullptr);
+    return svl == 64ULL;
+}
+
+[[nodiscard]] inline bool runtime_has_sme2_svl64() noexcept {
+    static const bool supported = probe_sme2_svl64_this_thread();
     return supported;
 }
 
@@ -242,7 +286,198 @@ __attribute__((noinline)) inline bool golay24_tile16x16_bmopa_sme2(
     }
     return true;
 }
+
+// 4-tile ZA0..ZA3 batched 16 x 64 Golay-24 SME2 BMOPA kernel (4x ILP, 4:1 query reuse).
+__attribute__((noinline)) inline bool golay24_tile16x64_bmopa_sme2(
+    const std::uint32_t* q_blocks,
+    const std::uint32_t* db_4tiles,
+    std::size_t n_blk,
+    std::int32_t out_dots[1024]) noexcept {
+    if (!runtime_has_sme2_svl64()) {
+        golay24_tile16x64_scalar(q_blocks, db_4tiles, n_blk, out_dots);
+        return false;
+    }
+    alignas(64) std::int32_t raw_tiles[1024];
+    const std::size_t strip_stride = n_blk * 16;
+    const std::uint32_t* qp = q_blocks;
+    const std::uint32_t* d0 = db_4tiles;
+    const std::uint32_t* d1 = db_4tiles + strip_stride;
+    const std::uint32_t* d2 = db_4tiles + 2 * strip_stride;
+    const std::uint32_t* d3 = db_4tiles + 3 * strip_stride;
+    std::int32_t* op = raw_tiles;
+    std::size_t rem = n_blk;
+
+    __asm__ volatile(
+        ".arch_extension sme\n"
+        ".arch_extension sme2\n"
+        "smstart\n"
+        "ptrue p0.s\n"
+        "zero {za}\n"
+        "cbz %[rem], 2f\n"
+        "1:\n"
+        "ld1w {z0.s}, p0/z, [%[qp]]\n"
+        "ld1w {z1.s}, p0/z, [%[d0]]\n"
+        "bmopa za0.s, p0/m, p0/m, z0.s, z1.s\n"
+        "ld1w {z2.s}, p0/z, [%[d1]]\n"
+        "bmopa za1.s, p0/m, p0/m, z0.s, z2.s\n"
+        "ld1w {z3.s}, p0/z, [%[d2]]\n"
+        "bmopa za2.s, p0/m, p0/m, z0.s, z3.s\n"
+        "ld1w {z4.s}, p0/z, [%[d3]]\n"
+        "bmopa za3.s, p0/m, p0/m, z0.s, z4.s\n"
+        "add %[qp], %[qp], #64\n"
+        "add %[d0], %[d0], #64\n"
+        "add %[d1], %[d1], #64\n"
+        "add %[d2], %[d2], #64\n"
+        "add %[d3], %[d3], #64\n"
+        "subs %[rem], %[rem], #1\n"
+        "b.ne 1b\n"
+        "2:\n"
+        "mov w12, #0\n"
+        "3:\n"
+        "st1w {za0h.s[w12, 0]}, p0, [%[op]]\n"
+        "add %[op], %[op], #64\n"
+        "add w12, w12, #1\n"
+        "cmp w12, #16\n"
+        "b.lt 3b\n"
+        "mov w12, #0\n"
+        "4:\n"
+        "st1w {za1h.s[w12, 0]}, p0, [%[op]]\n"
+        "add %[op], %[op], #64\n"
+        "add w12, w12, #1\n"
+        "cmp w12, #16\n"
+        "b.lt 4b\n"
+        "mov w12, #0\n"
+        "5:\n"
+        "st1w {za2h.s[w12, 0]}, p0, [%[op]]\n"
+        "add %[op], %[op], #64\n"
+        "add w12, w12, #1\n"
+        "cmp w12, #16\n"
+        "b.lt 5b\n"
+        "mov w12, #0\n"
+        "6:\n"
+        "st1w {za3h.s[w12, 0]}, p0, [%[op]]\n"
+        "add %[op], %[op], #64\n"
+        "add w12, w12, #1\n"
+        "cmp w12, #16\n"
+        "b.lt 6b\n"
+        "smstop\n"
+        : [qp] "+r"(qp), [d0] "+r"(d0), [d1] "+r"(d1), [d2] "+r"(d2), [d3] "+r"(d3),
+          [op] "+r"(op), [rem] "+r"(rem)
+        :
+        : "x12", "cc", "memory",
+          "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7",
+          "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15",
+          "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23",
+          "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31",
+          "p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7",
+          "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15");
+
+    const std::int32_t bias = 40 * static_cast<std::int32_t>(n_blk);
+    for (std::size_t idx = 0; idx < 1024; ++idx) {
+        out_dots[idx] = 2 * raw_tiles[idx] - bias;
+    }
+    return true;
+}
+
+// Fused 4-layer weighted Golay-24 SME2 BMOPA kernel (all 4 layers in ZA0..ZA3, single smstart/smstop).
+// Exact algebraic equivalence certified by Lean Theorem 2 (`bmopa_multilayer_golay4_exact`).
+__attribute__((noinline)) inline bool golay_multilayer_4x_tile16x16_bmopa_sme2(
+    const std::uint32_t* q_4x,
+    const std::uint32_t* db_4x,
+    std::size_t n_blk,
+    const std::array<std::int32_t, 4>& weights,
+    std::int32_t out_dots[256]) noexcept {
+    if (!runtime_has_sme2_svl64()) {
+        golay_multilayer_4x_tile16x16_scalar(q_4x, db_4x, n_blk, weights, out_dots);
+        return false;
+    }
+    alignas(64) std::int32_t raw_tiles[1024];
+    const std::uint32_t* qp = q_4x;
+    const std::uint32_t* dp = db_4x;
+    std::int32_t* op = raw_tiles;
+    std::size_t rem = n_blk;
+
+    __asm__ volatile(
+        ".arch_extension sme\n"
+        ".arch_extension sme2\n"
+        "smstart\n"
+        "ptrue p0.s\n"
+        "zero {za}\n"
+        "cbz %[rem], 2f\n"
+        "1:\n"
+        "ld1w {z0.s}, p0/z, [%[qp]]\n"
+        "ld1w {z1.s}, p0/z, [%[dp]]\n"
+        "bmopa za0.s, p0/m, p0/m, z0.s, z1.s\n"
+        "ld1w {z2.s}, p0/z, [%[qp], #1, mul vl]\n"
+        "ld1w {z3.s}, p0/z, [%[dp], #1, mul vl]\n"
+        "bmopa za1.s, p0/m, p0/m, z2.s, z3.s\n"
+        "ld1w {z4.s}, p0/z, [%[qp], #2, mul vl]\n"
+        "ld1w {z5.s}, p0/z, [%[dp], #2, mul vl]\n"
+        "bmopa za2.s, p0/m, p0/m, z4.s, z5.s\n"
+        "ld1w {z6.s}, p0/z, [%[qp], #3, mul vl]\n"
+        "ld1w {z7.s}, p0/z, [%[dp], #3, mul vl]\n"
+        "bmopa za3.s, p0/m, p0/m, z6.s, z7.s\n"
+        "add %[qp], %[qp], #256\n"
+        "add %[dp], %[dp], #256\n"
+        "subs %[rem], %[rem], #1\n"
+        "b.ne 1b\n"
+        "2:\n"
+        "mov w12, #0\n"
+        "3:\n"
+        "st1w {za0h.s[w12, 0]}, p0, [%[op]]\n"
+        "add %[op], %[op], #64\n"
+        "add w12, w12, #1\n"
+        "cmp w12, #16\n"
+        "b.lt 3b\n"
+        "mov w12, #0\n"
+        "4:\n"
+        "st1w {za1h.s[w12, 0]}, p0, [%[op]]\n"
+        "add %[op], %[op], #64\n"
+        "add w12, w12, #1\n"
+        "cmp w12, #16\n"
+        "b.lt 4b\n"
+        "mov w12, #0\n"
+        "5:\n"
+        "st1w {za2h.s[w12, 0]}, p0, [%[op]]\n"
+        "add %[op], %[op], #64\n"
+        "add w12, w12, #1\n"
+        "cmp w12, #16\n"
+        "b.lt 5b\n"
+        "mov w12, #0\n"
+        "6:\n"
+        "st1w {za3h.s[w12, 0]}, p0, [%[op]]\n"
+        "add %[op], %[op], #64\n"
+        "add w12, w12, #1\n"
+        "cmp w12, #16\n"
+        "b.lt 6b\n"
+        "smstop\n"
+        : [qp] "+r"(qp), [dp] "+r"(dp), [op] "+r"(op), [rem] "+r"(rem)
+        :
+        : "x12", "cc", "memory",
+          "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7",
+          "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15",
+          "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23",
+          "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31",
+          "p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7",
+          "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15");
+
+    const std::int64_t w0 = weights[0];
+    const std::int64_t w1 = weights[1];
+    const std::int64_t w2 = weights[2];
+    const std::int64_t w3 = weights[3];
+    const std::int64_t bias = 40LL * (w0 + w1 + w2 + w3) * static_cast<std::int64_t>(n_blk);
+    for (std::size_t idx = 0; idx < 256; ++idx) {
+        const std::int64_t weighted =
+            w0 * raw_tiles[idx] +
+            w1 * raw_tiles[256 + idx] +
+            w2 * raw_tiles[512 + idx] +
+            w3 * raw_tiles[768 + idx];
+        out_dots[idx] = static_cast<std::int32_t>(2LL * weighted - bias);
+    }
+    return true;
+}
 #else
+[[nodiscard]] inline bool probe_sme2_svl64_this_thread() noexcept { return false; }
 [[nodiscard]] inline bool runtime_has_sme2_svl64() noexcept { return false; }
 inline bool golay24_tile16x16_bmopa_sme2(
     const std::uint32_t* q_blocks,
@@ -250,6 +485,23 @@ inline bool golay24_tile16x16_bmopa_sme2(
     std::size_t n_blk,
     std::int32_t out_dots[256]) noexcept {
     golay24_tile16x16_scalar(q_blocks, db_blocks, n_blk, out_dots);
+    return false;
+}
+inline bool golay24_tile16x64_bmopa_sme2(
+    const std::uint32_t* q_blocks,
+    const std::uint32_t* db_4tiles,
+    std::size_t n_blk,
+    std::int32_t out_dots[1024]) noexcept {
+    golay24_tile16x64_scalar(q_blocks, db_4tiles, n_blk, out_dots);
+    return false;
+}
+inline bool golay_multilayer_4x_tile16x16_bmopa_sme2(
+    const std::uint32_t* q_4x,
+    const std::uint32_t* db_4x,
+    std::size_t n_blk,
+    const std::array<std::int32_t, 4>& weights,
+    std::int32_t out_dots[256]) noexcept {
+    golay_multilayer_4x_tile16x16_scalar(q_4x, db_4x, n_blk, weights, out_dots);
     return false;
 }
 #endif
